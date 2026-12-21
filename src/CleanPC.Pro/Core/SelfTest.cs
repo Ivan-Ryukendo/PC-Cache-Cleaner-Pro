@@ -45,6 +45,8 @@ namespace CleanPC.Pro
             Section("SafeRegistryScanner parser & 4-rule checks (Phase 3)", () => SafeRegistryTests());
             Section("UxTuner apply & restore round-trip (Phase 3)", () => UxTunerTests());
             Section("InstallMonitor snapshot diff & noise filter (Phase 3)", () => InstallMonitorTests(dir));
+            Section("PortableApps discovery, PE info & shortcut guard (Phase 4)", () => PortableAppsTests(dir));
+            Section("DiskHealth NVMe/ATA parsers & DiskBenchmark (Phase 4)", () => DiskHealthAndBenchTests(dir));
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

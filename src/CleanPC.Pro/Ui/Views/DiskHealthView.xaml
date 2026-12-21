@@ -1,0 +1,433 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.DiskHealthView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource TextBrush}"
+             Loaded="UserControl_Loaded">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="B2V"/>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Style.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TempTextStyle" TargetType="TextBlock" BasedOn="{StaticResource Num}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="Safe">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="Optional">
+                    <Setter Property="Foreground" Value="{DynamicResource OptionalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="RISKY">
+                    <Setter Property="Foreground" Value="{DynamicResource RiskyBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="BenchBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Path DockPanel.Dock="Left" Data="{DynamicResource IconDisk}" Fill="{DynamicResource AccentBrush}"
+                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <StackPanel>
+                <TextBlock Text="Storage Health &amp; Speed" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                <TextBlock Text="Read-only NVMe/ATA SMART health diagnostics (no kernel drivers) and an optional unbuffered disk speed benchmark."
+                           Style="{StaticResource Dim}" FontSize="12"/>
+            </StackPanel>
+        </DockPanel>
+
+        <TabControl Grid.Row="1">
+            <!-- Sub-tab 1: Drive Health & SMART -->
+            <TabItem Header="{Binding HealthTabHeader}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="140"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="1.3*" MinHeight="150"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Non-admin banner -->
+                    <Border Grid.Row="0" Style="{StaticResource WarnBanner}"
+                            Visibility="{Binding IsNotAdmin, Converter={StaticResource B2V}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource IconOptional}" Fill="{DynamicResource OptionalBrush}"
+                                  Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding NonAdminMessage}" Foreground="{DynamicResource WarnFgBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Toolbar -->
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <Button Content="Refresh" Style="{StaticResource Primary}" Command="{Binding RefreshCommand}" MinHeight="28"/>
+                                <Button Content="Export HTML" Command="{Binding ExportHtmlCommand}" MinHeight="28"/>
+                                <Button Content="Copy Report" Command="{Binding CopyReportCommand}" MinHeight="28" Margin="0"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding HealthSummary}" Style="{StaticResource Dim}" FontSize="12"
+                                       VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Physical drives summary DataGrid -->
+                    <Grid Grid.Row="2">
+                        <DataGrid x:Name="DisksGrid" ItemsSource="{Binding Disks}"
+                                  SelectedItem="{Binding SelectedDisk, Mode=TwoWay}"
+                                  SelectionMode="Single"
+                                  RowStyle="{StaticResource ExplainedRowStyle}"
+                                  AutomationProperties.Name="Physical drives">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Model" Width="2*" MinWidth="180" SortMemberPath="Model">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Model}" FontWeight="SemiBold" Style="{StaticResource Trim}"/>
+                                                <TextBlock Text="{Binding SerialNumber}" FontSize="11" Foreground="{DynamicResource TextDimBrush}" Style="{StaticResource Trim}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Letters" Width="Auto" MinWidth="70" SortMemberPath="DriveLetters">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DriveLetters}" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Media / Bus" Width="Auto" MinWidth="96" SortMemberPath="MediaBusText">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding MediaBusText}" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="82" SortMemberPath="SizeBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Health" Width="Auto" MinWidth="126" SortMemberPath="HealthPercent">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SafetyBadgePill}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                                    <TextBlock Text="{Binding HealthPercentText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Temp" Width="Auto" MinWidth="66" SortMemberPath="TemperatureC">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding TemperatureText}" Style="{StaticResource TempTextStyle}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Power-On" Width="Auto" MinWidth="84" SortMemberPath="PowerOnHours">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding PowerOnHoursText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Host Writes" Width="Auto" MinWidth="88" SortMemberPath="TotalHostWritesBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding TotalHostWritesText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Firmware" Width="Auto" MinWidth="84" SortMemberPath="FirmwareVersion">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FirmwareVersion}" FontFamily="Consolas" FontSize="11.5" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Source" Width="*" MinWidth="120" SortMemberPath="SmartSource">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SmartSource}" Foreground="{DynamicResource TextDimBrush}" FontSize="11.5" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasDisks}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding EmptyDisksHint}" Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="440"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- Splitter -->
+                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                  Background="{DynamicResource SurfaceAltBrush}" ShowsPreview="True" Cursor="SizeNS"/>
+
+                    <!-- Selected drive SMART attributes -->
+                    <Grid Grid.Row="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="0,4,0,6">
+                            <TextBlock Text="{Binding SelectedDiskHeader}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="NoWrap"/>
+                            <TextBlock Text="{Binding SelectedDiskDetails}" Style="{StaticResource Dim}" FontSize="11.5"/>
+                        </StackPanel>
+
+                        <Grid Grid.Row="1">
+                            <DataGrid x:Name="AttributesGrid" ItemsSource="{Binding SelectedAttributes}"
+                                      RowStyle="{StaticResource ExplainedRowStyle}"
+                                      AutomationProperties.Name="SMART attributes">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="ID" Width="Auto" MinWidth="62" SortMemberPath="IdHex">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding IdHex}" FontFamily="Consolas" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Attribute" Width="2*" MinWidth="200" SortMemberPath="Name">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Status" Width="Auto" MinWidth="104" SortMemberPath="RiskText">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource SafetyBadgePill}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Current" Width="Auto" MinWidth="68" SortMemberPath="Current">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Current}" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Worst" Width="Auto" MinWidth="64" SortMemberPath="Worst">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Worst}" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Threshold" Width="Auto" MinWidth="76" SortMemberPath="Threshold">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Threshold}" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Raw Value" Width="*" MinWidth="130" SortMemberPath="RawValueText">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding RawValueText}" FontFamily="Consolas" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSelectedAttributes}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="No detailed SMART attributes available for the selected drive (try running as Administrator, or select another physical disk)."
+                                           Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="460"/>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Sub-tab 2: Speed Benchmark -->
+            <TabItem Header="Speed Benchmark">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Notice banner -->
+                    <Border Grid.Row="0" Background="{DynamicResource ProtectedBgBrush}" BorderBrush="{DynamicResource ProtectedBrush}"
+                            BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource IconInfo}" Fill="{DynamicResource ProtectedBrush}"
+                                  Width="16" Height="16" Stretch="Uniform" Margin="0,1,8,0" VerticalAlignment="Top"/>
+                            <TextBlock Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap"
+                                       Text="Uses unbuffered Win32 direct I/O (FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH) with a 4 KB aligned pseudo-random buffer. Requires 3x test size + 2 GB free space on a fixed local drive. The temporary file is always deleted immediately when finished or stopped. Frequent large runs add write wear to SSDs."/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Controls -->
+                    <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="Drive:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <ComboBox Width="250" MinHeight="28" Margin="0,0,12,4" VerticalContentAlignment="Center"
+                                      ItemsSource="{Binding BenchDrives}" SelectedItem="{Binding SelectedBenchDrive, Mode=TwoWay}"
+                                      DisplayMemberPath="Text"
+                                      Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                                      BorderBrush="{DynamicResource BorderBrushX}"/>
+
+                            <TextBlock Text="Test Size:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <ComboBox Width="96" MinHeight="28" Margin="0,0,12,4" VerticalContentAlignment="Center"
+                                      ItemsSource="{Binding SizeOptions}" SelectedItem="{Binding SelectedSize, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                                      BorderBrush="{DynamicResource BorderBrushX}"/>
+
+                            <TextBlock Text="Passes:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                            <ComboBox Width="62" MinHeight="28" Margin="0,0,14,4" VerticalContentAlignment="Center"
+                                      ItemsSource="{Binding PassOptions}" SelectedItem="{Binding SelectedPasses, Mode=TwoWay}"
+                                      Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                                      BorderBrush="{DynamicResource BorderBrushX}"/>
+
+                            <Button Content="Run Benchmark" Style="{StaticResource Primary}" Command="{Binding RunBenchmarkCommand}" MinHeight="28" Margin="0,0,8,4"/>
+                            <Button Content="Stop" Command="{Binding StopBenchmarkCommand}" MinHeight="28" Margin="0,0,8,4"/>
+                            <Button Content="Copy Results" Command="{Binding CopyBenchCommand}" MinHeight="28" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Status & progress -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                        <ProgressBar Height="6" IsIndeterminate="True" Margin="0,0,0,6"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource B2V}}"/>
+                        <TextBlock Text="{Binding BenchSummary}" Style="{StaticResource Dim}" FontSize="12"/>
+                    </StackPanel>
+
+                    <!-- Results DataGrid -->
+                    <Grid Grid.Row="3">
+                        <DataGrid x:Name="BenchGrid" ItemsSource="{Binding BenchResults}"
+                                  CanUserSortColumns="False"
+                                  AutomationProperties.Name="Disk benchmark results">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Test" Width="2*" MinWidth="220">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2">
+                                                <TextBlock Text="{Binding TestName}" FontWeight="SemiBold" FontFamily="Consolas" FontSize="13"/>
+                                                <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextDimBrush}" Style="{StaticResource Trim}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Read MB/s" Width="1.4*" MinWidth="160">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2">
+                                                <TextBlock Text="{Binding ReadText}" FontWeight="SemiBold" FontFamily="Consolas" Style="{StaticResource Num}"/>
+                                                <ProgressBar Style="{StaticResource BenchBar}" Value="{Binding ReadBarPct}"
+                                                             Foreground="{DynamicResource SafeBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Read IOPS" Width="Auto" MinWidth="106">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ReadIopsText}" FontFamily="Consolas" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Write MB/s" Width="1.4*" MinWidth="160">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2">
+                                                <TextBlock Text="{Binding WriteText}" FontWeight="SemiBold" FontFamily="Consolas" Style="{StaticResource Num}"/>
+                                                <ProgressBar Style="{StaticResource BenchBar}" Value="{Binding WriteBarPct}"
+                                                             Foreground="{DynamicResource AccentBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Write IOPS" Width="Auto" MinWidth="106">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding WriteIopsText}" FontFamily="Consolas" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasBenchResults}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="No benchmark results yet. Choose a drive, test size, and pass count, then click Run Benchmark."
+                                       Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="440"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

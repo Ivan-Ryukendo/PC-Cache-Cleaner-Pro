@@ -40,6 +40,7 @@ namespace CleanPC.Pro.Ui
                 case "cleanup":   return new CleanupView();
                 case "growth":    return new GrowthView();
                 case "space":     return new SpaceHistoryView();
+                case "diskhealth":return new DiskHealthView();
                 case "owners":    return new OwnersView();
                 case "startup":   return new StartupView();
                 case "apps":      return new AppsLeftoversView();

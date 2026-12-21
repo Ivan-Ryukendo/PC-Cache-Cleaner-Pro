@@ -20,12 +20,43 @@ namespace CleanPC.Pro.Ui
         public ObservableCollection<InstalledApp> Apps { get; private set; } = new ObservableCollection<InstalledApp>();
         public ObservableCollection<AppxPackageItem> AppxPackages { get; private set; } = new ObservableCollection<AppxPackageItem>();
         public ObservableCollection<LeftoverItem> Leftovers { get; private set; } = new ObservableCollection<LeftoverItem>();
+        public ObservableCollection<PortableAppItem> PortableApps { get; private set; } = new ObservableCollection<PortableAppItem>();
 
         ICollectionView _appsView;
         public ICollectionView FilteredApps { get { return _appsView; } }
 
         ICollectionView _appxView;
         public ICollectionView FilteredAppx { get { return _appxView; } }
+
+        ICollectionView _portablesView;
+        public ICollectionView FilteredPortables { get { return _portablesView; } }
+
+        string _portableSearch = "";
+        public string PortableSearch
+        {
+            get { return _portableSearch; }
+            set { if (Set(ref _portableSearch, value ?? "")) { if (_portablesView != null) _portablesView.Refresh(); Raise("PortableTabHeader"); } }
+        }
+
+        PortableAppItem _selectedPortable;
+        public PortableAppItem SelectedPortable
+        {
+            get { return _selectedPortable; }
+            set { if (Set(ref _selectedPortable, value)) CommandManager.InvalidateRequerySuggested(); }
+        }
+
+        public bool HasPortables { get { return PortableApps.Count > 0; } }
+        public string PortableTabHeader { get { return "Portable Apps (" + PortableApps.Count + ")"; } }
+        public string PortableDirsSummary
+        {
+            get
+            {
+                var dirs = CleanPC.Pro.Settings.Current.PortableSearchDirs;
+                return dirs == null || dirs.Count == 0
+                    ? "Searching: Windows launch history + Desktop/Start Menu/Taskbar shortcuts"
+                    : "Custom folders (" + dirs.Count + "): " + string.Join("; ", dirs);
+            }
+        }
 
         string _appSearch = "";
         public string AppSearch
@@ -133,12 +164,21 @@ namespace CleanPC.Pro.Ui
         public RelayCommand OpenLeftoverCommand { get; private set; }
         public RelayCommand ShowActionCommand { get; private set; }
 
+        public RelayCommand ScanPortablesCommand { get; private set; }
+        public RelayCommand PickPortableCommand { get; private set; }
+        public RelayCommand UninstallPortableCommand { get; private set; }
+        public RelayCommand AddPortableSearchDirCommand { get; private set; }
+        public RelayCommand ClearPortableSearchDirsCommand { get; private set; }
+        public RelayCommand OpenPortableFolderCommand { get; private set; }
+
         public AppsViewModel(MainViewModel main) : base(main)
         {
             _appsView = CollectionViewSource.GetDefaultView(Apps);
             _appsView.Filter = FilterAppItem;
             _appxView = CollectionViewSource.GetDefaultView(AppxPackages);
             _appxView.Filter = FilterAppxItem;
+            _portablesView = CollectionViewSource.GetDefaultView(PortableApps);
+            _portablesView.Filter = FilterPortableItem;
 
             ScanAllCommand = new RelayCommand(() => { var t = ScanAllAsync(); }, () => IsIdle);
             HunterCommand = new RelayCommand(LaunchHunter);
@@ -188,6 +228,40 @@ namespace CleanPC.Pro.Ui
                 if (item != null && !string.IsNullOrEmpty(item.ActionCommand))
                     Dialogs.Info(item.Name + " — Official Removal", item.Reason + "\n\n" + item.ActionCommand);
             });
+
+            ScanPortablesCommand = new RelayCommand(() => { var t = ScanPortablesAsync(); }, () => IsIdle);
+            PickPortableCommand = new RelayCommand(PickPortableFolder, () => IsIdle);
+            UninstallPortableCommand = new RelayCommand(p =>
+            {
+                var item = (p as PortableAppItem) ?? SelectedPortable;
+                if (item != null) { var t = UninstallPortableAsync(item); }
+            }, p => IsIdle && (((p as PortableAppItem) ?? SelectedPortable) != null));
+            AddPortableSearchDirCommand = new RelayCommand(AddPortableSearchDir, () => IsIdle);
+            ClearPortableSearchDirsCommand = new RelayCommand(() =>
+            {
+                var s = CleanPC.Pro.Settings.Current;
+                s.PortableSearchDirs.Clear();
+                s.Save();
+                Raise("PortableDirsSummary");
+                Status = "Cleared custom portable search folders.";
+            }, () => IsIdle && CleanPC.Pro.Settings.Current.PortableSearchDirs != null && CleanPC.Pro.Settings.Current.PortableSearchDirs.Count > 0);
+            OpenPortableFolderCommand = new RelayCommand(p =>
+            {
+                var item = p as PortableAppItem;
+                if (item != null) Dialogs.Reveal(!string.IsNullOrEmpty(item.MainExePath) ? item.MainExePath : item.FolderPath);
+            });
+        }
+
+        bool FilterPortableItem(object obj)
+        {
+            var p = obj as PortableAppItem;
+            if (p == null) return false;
+            string q = (PortableSearch ?? "").Trim().ToLowerInvariant();
+            if (q.Length == 0) return true;
+            return (p.Name ?? "").ToLowerInvariant().Contains(q) ||
+                   (p.Publisher ?? "").ToLowerInvariant().Contains(q) ||
+                   (p.FolderPath ?? "").ToLowerInvariant().Contains(q) ||
+                   (p.MainExePath ?? "").ToLowerInvariant().Contains(q);
         }
 
         bool FilterAppItem(object obj)
@@ -220,6 +294,9 @@ namespace CleanPC.Pro.Ui
             Raise("AppsTabHeader");
             Raise("AppxTabHeader");
             Raise("LeftoversTabHeader");
+            Raise("HasPortables");
+            Raise("PortableTabHeader");
+            Raise("PortableDirsSummary");
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -434,7 +511,9 @@ namespace CleanPC.Pro.Ui
                 }
 
                 var remaining = Apps.Count > 0 ? Apps.ToList() : await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
-                var anchor = AppUninstaller.BuildForcedAnchor(appName, folderPath);
+                var anchor = !string.IsNullOrWhiteSpace(folderPath)
+                    ? PortableAppScanner.EnrichAnchorFromFolder(appName, folderPath)
+                    : AppUninstaller.BuildForcedAnchor(appName, folderPath);
                 prog.Report("Scanning leftovers (" + SelectedScanMode + " mode)...");
                 var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(new[] { anchor }, remaining, SelectedScanMode, ct), ct);
                 Summary = "Forced scan for '" + anchor.Name + "' (" + SelectedScanMode + "): found " + found.Count + " leftover item(s).";
@@ -632,6 +711,98 @@ namespace CleanPC.Pro.Ui
                 Summary = "Detected " + browsers.Count + " browser/WebView2 item(s).";
                 Status = Summary;
                 NotifyCounts();
+            });
+        }
+
+        public Task ScanPortablesAsync()
+        {
+            return RunAsync("Discovering portable apps from launch history, shortcuts & custom folders...", async (ct, prog) =>
+            {
+                var appsSnap = Apps.Count > 0 ? Apps.ToList() : await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                if (Apps.Count == 0 && appsSnap.Count > 0)
+                {
+                    Apps.Clear();
+                    foreach (var a in appsSnap) Apps.Add(a);
+                }
+                var customDirs = CleanPC.Pro.Settings.Current.PortableSearchDirs.ToList();
+                var found = await Task.Run(() => PortableAppScanner.DiscoverPortableApps(appsSnap, customDirs, ct), ct);
+                PortableApps.Clear();
+                foreach (var p in found) PortableApps.Add(p);
+                SelectedSubTabIndex = 3;
+                Summary = "Found " + found.Count + " portable app candidate(s). Select one to inspect and uninstall its folder, shortcuts, and C: traces.";
+                Status = Summary;
+                NotifyCounts();
+            });
+        }
+
+        void AddPortableSearchDir()
+        {
+            string dir = Dialogs.PickFolder("Choose a folder where you keep portable apps (e.g. D:\\PortableApps)");
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            var s = CleanPC.Pro.Settings.Current;
+            if (!s.PortableSearchDirs.Any(d => string.Equals(d, dir, StringComparison.OrdinalIgnoreCase)))
+            {
+                s.PortableSearchDirs.Add(dir);
+                s.Save();
+            }
+            Raise("PortableDirsSummary");
+            CommandManager.InvalidateRequerySuggested();
+            var t = ScanPortablesAsync();
+        }
+
+        void PickPortableFolder()
+        {
+            string dir = Dialogs.PickFolder("Pick a portable app folder to inspect (reads PE version info & scans C: traces)");
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            var item = PortableAppScanner.InspectPortableFolder(dir, null, "Manual Pick");
+            if (item == null)
+            {
+                Dialogs.Info("Portable App Inspector", "Could not find an executable inside:\n" + dir);
+                return;
+            }
+            string info = "Detected portable app:\n\n" +
+                          "Name: " + item.Name + "\n" +
+                          "Version: " + (string.IsNullOrEmpty(item.Version) ? "(none)" : item.Version) + "\n" +
+                          "Publisher: " + (string.IsNullOrEmpty(item.Publisher) ? "(none)" : item.Publisher) + "\n" +
+                          "Executable: " + item.MainExePath + "\n" +
+                          "Size: " + item.FolderSizeText + "\n" +
+                          "Shortcuts found: " + item.ShortcutCount +
+                          (item.IsStandaloneExe ? "\n\nNote: This .exe sits inside a shared folder; ONLY the .exe and its C: traces will be offered." : "") +
+                          "\n\nScan C: for all traces (AppData, dot-folders, shortcuts, MuiCache, Registry, Firewall rules)?";
+            if (!Dialogs.Confirm("Inspect Portable App", info, "Scan Traces", "Cancel")) return;
+            var t = UninstallPortableAsync(item);
+        }
+
+        async Task UninstallPortableAsync(PortableAppItem item)
+        {
+            if (item == null) return;
+            await RunAsync("Scanning portable traces for " + item.Name + "...", async (ct, prog) =>
+            {
+                if (!item.IsStandaloneExe && !string.IsNullOrWhiteSpace(item.FolderPath))
+                {
+                    var procs = await Task.Run(() => AppUninstaller.FindProcessesInFolder(item.FolderPath), ct);
+                    if (procs.Any(h => h.CanClose))
+                        OfferCloseProcesses(procs, "Close running process(es) inside '" + item.FolderPath + "' before uninstalling?");
+                }
+
+                var appsSnap = Apps.Count > 0 ? Apps.ToList() : await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                var traces = await Task.Run(() => PortableAppScanner.ScanPortableTraces(item, appsSnap, SelectedScanMode, ct), ct);
+                Summary = "Portable scan for '" + item.Name + "' (" + SelectedScanMode + "): found " + traces.Count + " item(s) to review.";
+                Status = Summary;
+
+                if (traces.Count > 0)
+                {
+                    ShowReviewLeftoversDialog(traces, "Uninstall Portable App — " + item.Name + (string.IsNullOrEmpty(item.Version) ? "" : " v" + item.Version));
+                    if (!string.IsNullOrEmpty(item.MainExePath) && !System.IO.File.Exists(item.MainExePath))
+                    {
+                        PortableApps.Remove(item);
+                        NotifyCounts();
+                    }
+                }
+                else
+                {
+                    Dialogs.Info("Portable Scan Complete", "No removable folder, shortcut, or C: traces matched '" + item.Name + "'.");
+                }
             });
         }
 
@@ -882,7 +1053,10 @@ namespace CleanPC.Pro.Ui
                         foreach (var fi in failedFsItems)
                         {
                             string retryErr;
-                            if (LeftoverGuard.RecycleSafe(fi.Path, out retryErr))
+                            bool retryOk = string.Equals(fi.Kind, "Shortcut", StringComparison.OrdinalIgnoreCase)
+                                ? LeftoverGuard.RecycleShortcutSafe(fi.Path, out retryErr)
+                                : LeftoverGuard.RecycleSafe(fi.Path, out retryErr);
+                            if (retryOk)
                             {
                                 recycled++;
                                 errors.RemoveAll(e => e.StartsWith(fi.Path + ":", StringComparison.OrdinalIgnoreCase));

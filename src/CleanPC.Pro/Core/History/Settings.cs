@@ -35,6 +35,7 @@ namespace CleanPC.Pro
         public bool CompactRows = false;
         public bool SidebarCollapsed = false;
         public List<string> HiddenModules = new List<string>();
+        public List<string> PortableSearchDirs = new List<string>();
 
         static readonly object Gate = new object();
         static Settings _cur;
@@ -52,6 +53,7 @@ namespace CleanPC.Pro
                         if (_cur.Exclusions == null) _cur.Exclusions = new List<string>();
                         if (_cur.CustomChecked == null) _cur.CustomChecked = new List<string>();
                         if (_cur.HiddenModules == null) _cur.HiddenModules = new List<string>();
+                        if (_cur.PortableSearchDirs == null) _cur.PortableSearchDirs = new List<string>();
                         if (_cur.AutosaveMinAgeDays < 1) _cur.AutosaveMinAgeDays = 14;
                         if (_cur.SnapshotRetention < 2) _cur.SnapshotRetention = 14;
                         if (_cur.LowSpaceWarnGB < 0.5) _cur.LowSpaceWarnGB = 5;

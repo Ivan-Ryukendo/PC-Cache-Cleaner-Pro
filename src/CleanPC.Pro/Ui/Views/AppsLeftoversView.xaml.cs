@@ -72,5 +72,13 @@ namespace CleanPC.Pro.Ui.Views
         {
             CommandManager.InvalidateRequerySuggested();
         }
+
+        void PortablesGrid_DoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            var grid = sender as DataGrid;
+            if (grid == null || IsInside<ButtonBase>(e.OriginalSource) || IsInside<DataGridColumnHeader>(e.OriginalSource)) return;
+            var row = grid.SelectedItem as PortableAppItem;
+            if (row != null) Dialogs.Reveal(!string.IsNullOrEmpty(row.MainExePath) ? row.MainExePath : row.FolderPath);
+        }
     }
 }

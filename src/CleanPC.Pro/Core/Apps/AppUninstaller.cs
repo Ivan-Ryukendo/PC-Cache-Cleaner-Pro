@@ -493,10 +493,13 @@ namespace CleanPC.Pro
             foreach (var item in fsItems)
             {
                 string err;
-                if (LeftoverGuard.RecycleSafe(item.Path, out err))
+                bool ok = string.Equals(item.Kind, "Shortcut", StringComparison.OrdinalIgnoreCase)
+                    ? LeftoverGuard.RecycleShortcutSafe(item.Path, out err)
+                    : LeftoverGuard.RecycleSafe(item.Path, out err);
+                if (ok)
                 {
                     recycledFiles++;
-                    Log.Write("RECYCLED leftover: " + item.Path);
+                    Log.Write("RECYCLED leftover (" + item.Kind + "): " + item.Path);
                 }
                 else
                 {

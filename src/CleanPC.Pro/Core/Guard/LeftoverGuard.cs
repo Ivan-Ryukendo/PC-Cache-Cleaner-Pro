@@ -306,5 +306,97 @@ namespace CleanPC.Pro
             err = rc;
             return false;
         }
+
+        /// <summary>
+        /// Narrow check strictly for single .lnk shortcut files inside Desktop, Start Menu, SendTo, or Taskbar pinned folders.
+        /// Does not weaken LeftoverGuard.Check for arbitrary files or folders.
+        /// </summary>
+        public static bool CheckShortcutFile(string path, out string why)
+        {
+            why = "";
+            if (string.IsNullOrWhiteSpace(path)) { why = "path is empty"; return false; }
+            string trimmed = path.Trim();
+            if (trimmed.StartsWith(@"\\")) { why = "UNC or device paths are not allowed"; return false; }
+            if (trimmed.Length < 4 || !char.IsLetter(trimmed[0]) || trimmed[1] != ':' || trimmed[2] != '\\')
+            {
+                why = "not an absolute local drive path";
+                return false;
+            }
+            string n;
+            try { n = Path.GetFullPath(trimmed).TrimEnd('\\'); }
+            catch { why = "invalid path"; return false; }
+
+            if (!n.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                why = "only .lnk shortcut files are allowed";
+                return false;
+            }
+            if (CleanGuard.IsExcluded(n))
+            {
+                why = "excluded by the user (Settings > Exclusions)";
+                return false;
+            }
+            if (Directory.Exists(n))
+            {
+                why = "directories are not shortcut files";
+                return false;
+            }
+            if (!File.Exists(n))
+            {
+                why = "shortcut file does not exist";
+                return false;
+            }
+            try
+            {
+                if (CleanGuard.IsReparse(new FileInfo(n)))
+                {
+                    why = "reparse point is not allowed";
+                    return false;
+                }
+            }
+            catch (Exception e) { why = e.Message; return false; }
+
+            string[] allowedRoots =
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                Environment.GetFolderPath(Environment.SpecialFolder.SendTo),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")
+            };
+            bool underAllowed = false;
+            foreach (var r in allowedRoots)
+            {
+                if (string.IsNullOrWhiteSpace(r)) continue;
+                try
+                {
+                    string rn = Path.GetFullPath(r).TrimEnd('\\');
+                    if (n.StartsWith(rn + "\\", StringComparison.OrdinalIgnoreCase)) { underAllowed = true; break; }
+                }
+                catch { }
+            }
+            if (!underAllowed)
+            {
+                why = "shortcut is not inside Desktop, Start Menu, SendTo, or Taskbar pinned folders";
+                return false;
+            }
+            return true;
+        }
+
+        public static bool RecycleShortcutSafe(string path, out string err)
+        {
+            string why;
+            if (!CheckShortcutFile(path, out why))
+            {
+                err = "BLOCKED: " + why;
+                return false;
+            }
+            string n = Path.GetFullPath(path.Trim()).TrimEnd('\\');
+            string rc = Native.RecyclePath(n);
+            if (rc == null) { err = ""; return true; }
+            err = rc;
+            return false;
+        }
     }
 }

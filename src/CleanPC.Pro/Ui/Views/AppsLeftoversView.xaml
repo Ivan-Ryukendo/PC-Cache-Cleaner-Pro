@@ -450,6 +450,123 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <!-- 4. Portable Apps -->
+            <TabItem Header="{Binding PortableTabHeader}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,4,0,6" VerticalAlignment="Center">
+                        <Path Data="{DynamicResource IconSearch}" Fill="{DynamicResource TextDimBrush}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <TextBox Width="210" Text="{Binding PortableSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,4"
+                                 ToolTip="Filter portable apps by name, publisher, or path"/>
+                        <Button Content="Scan Portable Apps" Style="{StaticResource Primary}" Command="{Binding ScanPortablesCommand}" MinHeight="28" Margin="0,0,6,4"/>
+                        <Button Content="Pick Portable Folder..." Command="{Binding PickPortableCommand}" MinHeight="28" Margin="0,0,6,4"
+                                ToolTip="Point to any portable app folder to read its PE version info and scan all C: traces"/>
+                        <Button Content="Uninstall Portable (Review)" Command="{Binding UninstallPortableCommand}" MinHeight="28" Margin="0,0,6,4"
+                                ToolTip="Closes running processes if needed and opens a review list of the folder, shortcuts, and C: traces"/>
+                        <Button Content="Add Custom Folder..." Command="{Binding AddPortableSearchDirCommand}" MinHeight="28" Margin="0,0,6,4"
+                                ToolTip="Add a folder (like D:\PortableApps) to search automatically"/>
+                        <Button Content="Clear Custom" Command="{Binding ClearPortableSearchDirsCommand}" MinHeight="28" Margin="0,0,0,4"/>
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="1" Text="{Binding PortableDirsSummary}" Style="{StaticResource Dim}" FontSize="11.5" Margin="0,0,0,6"/>
+
+                    <Grid Grid.Row="2">
+                        <DataGrid x:Name="PortablesGrid"
+                                  ItemsSource="{Binding FilteredPortables}"
+                                  SelectedItem="{Binding SelectedPortable, Mode=TwoWay}"
+                                  RowStyle="{StaticResource ExplainedRowStyle}"
+                                  IsReadOnly="True"
+                                  MouseDoubleClick="PortablesGrid_DoubleClick"
+                                  AutomationProperties.Name="Discovered portable applications">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Program" Width="2*" MinWidth="220" SortMemberPath="Name">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource Trim}"/>
+                                                <TextBlock Text="{Binding FolderPath}" FontSize="11" Foreground="{DynamicResource TextDimBrush}" Style="{StaticResource Trim}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Version" Width="Auto" MinWidth="82" SortMemberPath="Version">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Version}" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Publisher" Width="*" MinWidth="120" SortMemberPath="Publisher">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Publisher}" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="104" SortMemberPath="RiskText"
+                                                        CellTemplate="{StaticResource SafetyCellTemplate}"/>
+                                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="FolderSizeBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FolderSizeText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Links" Width="Auto" MinWidth="54" SortMemberPath="ShortcutCount">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ShortcutCount}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Source" Width="Auto" MinWidth="128" SortMemberPath="DiscoverySource">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DiscoverySource}" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="State" Width="Auto" MinWidth="68" SortMemberPath="RunningText">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RunningText}" FontWeight="SemiBold" Foreground="{DynamicResource OptionalBrush}" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Actions" Width="Auto" MinWidth="74" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Open" Style="{StaticResource RowActionBtn}" Margin="0"
+                                                    Command="{Binding DataContext.OpenPortableFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" ToolTip="Open portable app location in File Explorer"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasPortables}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="Click 'Scan Portable Apps' to discover portable programs from Windows launch history (MuiCache/AppCompat), shortcuts, and custom folders — or click 'Pick Portable Folder...' to inspect any folder immediately."
+                                       Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="520"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

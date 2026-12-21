@@ -462,11 +462,11 @@ namespace CleanPC.Pro
                         }
                         if (!nameExact && !targetMatch) continue;
                         string why;
-                        if (!LeftoverGuard.Check(fi.FullName, out why) || !seen.Add(fi.FullName)) continue;
+                        if (!LeftoverGuard.CheckShortcutFile(fi.FullName, out why) || !seen.Add(fi.FullName)) continue;
                         results.Add(new LeftoverItem
                         {
                             IsChecked = false,
-                            Kind = "File",
+                            Kind = "Shortcut",
                             Name = fi.Name,
                             Path = fi.FullName,
                             SizeBytes = fi.Length,

@@ -85,6 +85,7 @@ namespace CleanPC.Pro.Ui
         public InstallMonitorViewModel Monitor { get; private set; }
         public RegistryViewModel Registry { get; private set; }
         public SpaceViewModel Space { get; private set; }
+        public DiskHealthViewModel DiskHealth { get; private set; }
         public SecurityViewModel Security { get; private set; }
         public ReportViewModel Report { get; private set; }
         public ProfilesViewModel Profiles { get; private set; }
@@ -111,6 +112,8 @@ namespace CleanPC.Pro.Ui
                         Apps.ScanAllCommand.Execute(null);
                     else if (value != null && value.Id == "startup" && Startup != null && Startup.Rows.Count == 0 && Startup.IsIdle)
                         Startup.RefreshCommand.Execute(null);
+                    else if (value != null && value.Id == "diskhealth" && DiskHealth != null && DiskHealth.Disks.Count == 0 && DiskHealth.IsIdle)
+                        DiskHealth.RefreshCommand.Execute(null);
                 }
             }
         }
@@ -188,6 +191,7 @@ namespace CleanPC.Pro.Ui
             Monitor = new InstallMonitorViewModel(this);
             Registry = new RegistryViewModel(this);
             Space = new SpaceViewModel(this);
+            DiskHealth = new DiskHealthViewModel(this);
             Security = new SecurityViewModel(this);
             Report = new ReportViewModel(this);
             Profiles = new ProfilesViewModel(this);
@@ -195,7 +199,7 @@ namespace CleanPC.Pro.Ui
             Locks = new LockedViewModel(this);
             Owners = new OwnersViewModel(this);
 
-            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, Security, Report, Profiles, Settings, Locks, Owners });
+            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, DiskHealth, Security, Report, Profiles, Settings, Locks, Owners });
             InitNavigation();
 
             _sidebarCollapsed = CleanPC.Pro.Settings.Current.SidebarCollapsed;
@@ -224,6 +228,7 @@ namespace CleanPC.Pro.Ui
                 new NavItem { Id = "cleanup",   LegacyIndex = 0,  Group = "Clean & Monitor",   Title = "Cleanup",              Description = "Regenerable caches, updaters, dev bloat & locked files", IconKey = "IconClean",      ShowDriveBar = true,  CanHide = false, ViewModel = Cleanup,   IsBusyFn = () => Cleanup.IsBusy || Locks.IsBusy, BadgeFn = () => Locks.LockedCount > 0 ? Locks.LockedCount + "!" : (Cleanup.Targets.Count > 0 ? Cleanup.Targets.Count.ToString() : "") },
                 new NavItem { Id = "growth",    LegacyIndex = 11, Group = "Clean & Monitor",   Title = "Space Growth",         Description = "What filled up your drive (24h/7d/30d & snapshot diffs)", IconKey = "IconGrowth",     ShowDriveBar = true,  CanHide = true,  ViewModel = Growth,    IsBusyFn = () => Growth.IsBusy },
                 new NavItem { Id = "space",     LegacyIndex = 5,  Group = "Clean & Monitor",   Title = "Space History",        Description = "Free space chart across runs",                           IconKey = "IconHistory",    ShowDriveBar = false, CanHide = true,  ViewModel = Space,     IsBusyFn = () => Space.IsBusy },
+                new NavItem { Id = "diskhealth",LegacyIndex = 16, Group = "Clean & Monitor",   Title = "Disk Health & Speed",  Description = "SSD/HDD SMART health, temperature, TBW & drive benchmark", IconKey = "IconDisk",     ShowDriveBar = false, CanHide = true,  ViewModel = DiskHealth,IsBusyFn = () => DiskHealth.IsBusy },
                 new NavItem { Id = "owners",    LegacyIndex = 9,  Group = "Clean & Monitor",   Title = "Who Is Using Space",   Description = "Running programs & likely AppData usage",                IconKey = "IconOwners",     ShowDriveBar = false, CanHide = true,  ViewModel = Owners,    IsBusyFn = () => Owners.IsBusy },
 
                 new NavItem { Id = "startup",   LegacyIndex = 4,  Group = "Apps & Startup",    Title = "Startup Manager",      Description = "Reversible Run keys, startup folders & tasks",           IconKey = "IconStartup",    ShowDriveBar = false, CanHide = true,  ViewModel = Startup,   IsBusyFn = () => Startup.IsBusy },
