@@ -23,7 +23,8 @@ namespace CleanPC.Pro.Ui
         public RelayCommand RefreshCommand { get; private set; }
 
         List<SkipInfo> _locked = new List<SkipInfo>();
-        public bool HasLocks { get { return _locked.Count > 0; } }
+        List<SkipInfo> _accessDenied = new List<SkipInfo>();
+        public bool HasLocks { get { return _locked.Count > 0 || _accessDenied.Count > 0; } }
         public int LockedCount { get { return _locked.Count; } }
         string _summary = ""; public string Summary { get { return _summary; } private set { Set(ref _summary, value); } }
         string _note = ""; public string Note { get { return _note; } private set { Set(ref _note, value); } }
@@ -40,36 +41,64 @@ namespace CleanPC.Pro.Ui
             });
             RetryCommand = new RelayCommand(() => { var t = RetryAsync(); }, () => IsIdle && HasLocks);
             RefreshCommand = new RelayCommand(() => { var t = DiagnoseAsync(); }, () => IsIdle && HasLocks);
-            DismissCommand = new RelayCommand(() => { _locked = new List<SkipInfo>(); Holders.Clear(); Note = ""; Changed(); }, () => IsIdle);
+            DismissCommand = new RelayCommand(() => { _locked = new List<SkipInfo>(); _accessDenied = new List<SkipInfo>(); Holders.Clear(); Note = ""; Changed(); }, () => IsIdle);
         }
 
         void Changed() { Raise("HasLocks"); Raise("LockedCount"); }
 
-        /// <summary>Called after a clean with the files that were in use. Starts the (read-only) diagnosis.</summary>
-        public void Load(List<SkipInfo> locked)
+        /// <summary>Called after a clean with sharing-violation and access-denied skips. Starts the (read-only) diagnosis.</summary>
+        public void Load(List<SkipInfo> locked, List<SkipInfo> accessDenied = null)
         {
             _locked = locked ?? new List<SkipInfo>();
+            _accessDenied = accessDenied ?? new List<SkipInfo>();
             Holders.Clear(); Note = "";
             Changed();
             UpdateSummary();
-            if (_locked.Count > 0) { var t = DiagnoseAsync(); }
+            if (_locked.Count > 0 || _accessDenied.Count > 0) { var t = DiagnoseAsync(); }
         }
 
         void UpdateSummary()
         {
-            Summary = _locked.Count == 0 ? "" : _locked.Count + " file(s), about " + Fmt.Size(_locked.Sum(x => x.Bytes)) + ", skipped: in use by running programs.";
+            int total = _locked.Count + _accessDenied.Count;
+            long bytes = _locked.Sum(x => x.Bytes) + _accessDenied.Sum(x => x.Bytes);
+            if (total == 0) { Summary = ""; return; }
+            if (_accessDenied.Count > 0 && _locked.Count > 0)
+                Summary = _locked.Count + " locked + " + _accessDenied.Count + " access-denied file(s), about " + Fmt.Size(bytes) + " skipped.";
+            else if (_accessDenied.Count > 0)
+                Summary = _accessDenied.Count + " access-denied file(s), about " + Fmt.Size(bytes) + " skipped (checking if a running program holds them).";
+            else
+                Summary = _locked.Count + " file(s), about " + Fmt.Size(bytes) + ", skipped: in use by running programs.";
         }
 
         Task DiagnoseAsync()
         {
-            return RunAsync("Asking Windows which programs hold the locked files...", async (ct, prog) =>
+            return RunAsync("Asking Windows which programs hold skipped files...", async (ct, prog) =>
             {
-                var snapshot = _locked.ToList();
-                var res = await Task.Run(() => RestartManager.Diagnose(snapshot, ct, prog), ct);
+                var lockSnap = _locked.ToList();
+                var adSnap = _accessDenied.ToList();
+                var res = await Task.Run(() => RestartManager.Diagnose(lockSnap, adSnap, ct, prog), ct);
+                // Promote access-denied files that Windows confirmed are held by a running process (e.g. memory-mapped DLL/PYD)
+                int promoted = 0;
+                if (res.ConfirmedLockedAccessDenied.Count > 0)
+                {
+                    foreach (var ad in res.ConfirmedLockedAccessDenied)
+                    {
+                        if (!_locked.Any(x => string.Equals(x.Path, ad.Path, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            _locked.Add(ad);
+                            promoted++;
+                        }
+                        _accessDenied.RemoveAll(x => string.Equals(x.Path, ad.Path, StringComparison.OrdinalIgnoreCase));
+                    }
+                    Changed();
+                    UpdateSummary();
+                }
                 Holders.Clear();
                 foreach (var h in res.Holders) { Holders.Add(h); Log.Write("LOCKED-BY " + h.Name + " pid=" + h.Pid + " files=" + h.FileCount + " bytes=" + h.Bytes + (h.ProtectedReason != null ? "  (protected: " + h.ProtectedReason + ")" : "")); }
                 var sb = new System.Text.StringBuilder();
-                if (res.Holders.Count == 0) sb.Append("No running program holds them any more (or Windows could not tell). Try 'Retry skipped items'. ");
+                if (promoted > 0) sb.Append(promoted + " access-denied file(s) were confirmed loaded/held by running programs. ");
+                if (res.PermissionDeniedCount > 0) sb.Append(res.PermissionDeniedCount + " file(s) had Access Denied with no locking process found (likely folder permissions). ");
+                if (res.Holders.Count == 0 && res.PermissionDeniedCount == 0) sb.Append("No running program holds them any more (or Windows could not tell). Try 'Retry skipped items'. ");
                 if (res.NoHolderFound > 0 && res.Holders.Count > 0) sb.Append(res.NoHolderFound + " file(s) are not held by a program Windows can name right now. ");
                 if (res.NotAnalysed > 0) sb.Append(res.NotAnalysed + " more file(s) were not analysed (only the first 500 are checked); the totals above cover those checked. ");
                 if (res.Error != null) sb.Append("Windows reported: " + res.Error + ". ");
@@ -124,15 +153,16 @@ namespace CleanPC.Pro.Ui
                 freed = await Task.Run(() => CleanRunner.RetrySkipped(items, again));
             });
             if (again == null) return;
-            _locked = again.Items.Where(x => x.Locked).ToList();
-            int other = again.Items.Count(x => !x.Locked);
-            Log.Write("RETRY done: freed " + Fmt.Size(freed) + ", still locked " + _locked.Count + ", other skips " + other);
-            if (freed > 0) { CleanHistory.Add(new CleanRecord { Time = DateTime.Now.ToString("s"), Mode = "retry", Drives = "", Items = items.Count - _locked.Count - other, Freed = freed, Detail = "retry of locked files" }); Main.Space.Reload(); Main.Settings.ReloadHistory(); SpaceHistory.Record("clean"); }
+            _locked = again.Items.Where(x => x.Kind == SkipKind.SharingViolation).ToList();
+            _accessDenied = again.Items.Where(x => x.Kind == SkipKind.AccessDenied).ToList();
+            int other = again.Items.Count(x => x.Kind == SkipKind.Other);
+            Log.Write("RETRY done: freed " + Fmt.Size(freed) + ", still locked " + _locked.Count + ", access denied " + _accessDenied.Count + ", other skips " + other);
+            if (freed > 0) { CleanHistory.Add(new CleanRecord { Time = DateTime.Now.ToString("s"), Mode = "retry", Drives = "", Items = items.Count - _locked.Count - _accessDenied.Count - other, Freed = freed, Detail = "retry of locked files" }); Main.Space.Reload(); Main.Settings.ReloadHistory(); SpaceHistory.Record("clean"); }
             Main.RefreshDrives();
             Changed(); UpdateSummary();
-            string m = "Retry freed " + Fmt.Size(freed) + "." + (_locked.Count > 0 ? " " + _locked.Count + " file(s) are still in use." : " Nothing is locked any more.") + (other > 0 ? " " + other + " other file(s) were skipped (see the log)." : "");
+            string m = "Retry freed " + Fmt.Size(freed) + "." + (_locked.Count > 0 ? " " + _locked.Count + " file(s) are still in use." : " Nothing is locked any more.") + (_accessDenied.Count > 0 ? " " + _accessDenied.Count + " access-denied." : "") + (other > 0 ? " " + other + " other file(s) were skipped (see the log)." : "");
             Status = m; Main.Status = m; Note = m;
-            if (_locked.Count > 0) await DiagnoseAsync(); else Holders.Clear();
+            if (_locked.Count > 0 || _accessDenied.Count > 0) await DiagnoseAsync(); else Holders.Clear();
         }
     }
 

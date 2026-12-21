@@ -143,6 +143,58 @@ namespace CleanPC.Pro
             finally { try { if (!p.HasExited) p.Kill(); } catch { } p.Dispose(); }
         }
 
+        // ---------------------------------------------------------------- memory-mapped AccessDenied lock diagnosis
+        static void MappedAccessDeniedFlow(string dir)
+        {
+            string root = Path.Combine(dir, @"maplock\cache");
+            Directory.CreateDirectory(root);
+            string mapped = Path.Combine(root, "mapped.pyd");
+            File.WriteAllBytes(mapped, new byte[4096]);
+            string ps = "$fs=[IO.File]::Open('" + mapped + "','Open','Read','ReadWrite'); " +
+                        "$mmf=[IO.MemoryMappedFiles.MemoryMappedFile]::CreateFromFile($fs,$null,0,'Read','None',$false); " +
+                        "$acc=$mmf.CreateViewAccessor(0,4096,'Read'); Start-Sleep -Seconds 60";
+            Process child = StartHidden(ps);
+            try
+            {
+                // Wait until the mapping causes an exception on Delete (either UnauthorizedAccessException or IOException)
+                bool blocked = false;
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 15000)
+                {
+                    try { File.Open(mapped, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(); }
+                    catch (Exception) { blocked = true; break; }
+                    Thread.Sleep(150);
+                }
+                Check("mapped file child holds mapping", blocked);
+                if (!blocked) return;
+
+                var target = new Target { Name = "maplock", Kind = TargetKind.Contents, Paths = new List<string> { root }, Size = 4096, IsChecked = true };
+                var res = CleanRunner.Run(new List<Target> { target }, null, CancellationToken.None, null);
+                int totalSkips = res.Locked.Count + res.AccessDenied.Count;
+                Check("mapped file skipped as Locked or AccessDenied", totalSkips == 1 && File.Exists(mapped), "locked=" + res.Locked.Count + " ad=" + res.AccessDenied.Count);
+
+                var diag = RestartManager.Diagnose(res.Locked, res.AccessDenied, CancellationToken.None, null);
+                var h = diag.Holders.FirstOrDefault(x => x.Pid == child.Id);
+                Check("Restart Manager diagnoses mapped-file holder (PID " + child.Id + ")", h != null,
+                    "holders=" + string.Join(",", diag.Holders.Select(x => x.Name + "#" + x.Pid)) + " permDenied=" + diag.PermissionDeniedCount + " err=" + diag.Error);
+                if (h != null)
+                {
+                    if (res.AccessDenied.Count > 0)
+                        Check("access-denied mapped file promoted to ConfirmedLockedAccessDenied", diag.ConfirmedLockedAccessDenied.Count == 1);
+                    var fc = ProcessCloser.Force(h);
+                    Check("close mapped-file test child succeeded", fc.Outcome == CloseOutcome.Closed && child.HasExited, fc.Outcome + ": " + fc.Message);
+                    Thread.Sleep(300);
+                    var retryItems = res.Locked.Concat(diag.ConfirmedLockedAccessDenied).ToList();
+                    var again = new SkipList();
+                    long freed = CleanRunner.RetrySkipped(retryItems, again);
+                    Check("retry freed previously mapped file", freed == 4096 && !File.Exists(mapped), "freed=" + freed);
+                }
+                // Verify Skip.Classify explicitly treats UnauthorizedAccessException as AccessDenied
+                Check("Skip.Classify(UnauthorizedAccessException) == AccessDenied", Skip.Classify(new UnauthorizedAccessException("denied")) == SkipKind.AccessDenied);
+            }
+            finally { try { if (!child.HasExited) child.Kill(); } catch { } child.Dispose(); }
+        }
+
         // ---------------------------------------------------------------- storage owners
         static void Owners(string dir)
         {

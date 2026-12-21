@@ -24,6 +24,7 @@ namespace CleanPC.Pro.Ui
                     ShowInTaskbar = true
                 };
                 try { var o = Application.Current == null ? null : Application.Current.MainWindow; if (o != null && o.IsVisible) { w.Owner = o; w.WindowStartupLocation = WindowStartupLocation.CenterOwner; } } catch { }
+                UiIcon.Apply(w);
                 try { w.SetResourceReference(Control.BackgroundProperty, "BgBrush"); w.SetResourceReference(Control.ForegroundProperty, "TextBrush"); } catch { }
                 var g = new Grid { Margin = new Thickness(16) };
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

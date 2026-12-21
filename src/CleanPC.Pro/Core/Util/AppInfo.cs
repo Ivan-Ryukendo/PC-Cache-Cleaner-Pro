@@ -47,11 +47,22 @@ namespace CleanPC.Pro
             get { try { return Path.GetDirectoryName(ExePath); } catch { return AppDomain.CurrentDomain.BaseDirectory; } }
         }
 
+        public static bool IsPortableMode
+        {
+            get
+            {
+                try { return !string.IsNullOrEmpty(ExeDir) && File.Exists(Path.Combine(ExeDir, "portable.flag")); }
+                catch { return false; }
+            }
+        }
+
         public static string DataDir
         {
             get
             {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CleanPC-Pro");
+                string d = IsPortableMode
+                    ? Path.Combine(ExeDir, "CleanPC-Pro-Data")
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CleanPC-Pro");
                 try { Directory.CreateDirectory(d); } catch { }
                 return d;
             }

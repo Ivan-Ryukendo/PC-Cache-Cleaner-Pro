@@ -18,6 +18,13 @@ namespace CleanPC.Pro
         public int IdleDays { get; set; }
         bool _c; public bool IsChecked { get { return _c; } set { Set(ref _c, value); } }
         string _st = ""; public string Status { get { return _st; } set { Set(ref _st, value); } }
+        public ItemExplanation Explanation { get; set; }
+        public string RiskText { get { return Explanation != null ? Explanation.Badge : "Optional"; } }
+        public string TooltipTitle { get { return Explanation != null ? Explanation.Title : Kind; } }
+        public string TooltipWhat { get { return Explanation != null ? Explanation.WhatItDoes : Project; } }
+        public string TooltipImpact { get { return Explanation != null ? Explanation.ImpactIfDeleted : "Can be regenerated from source."; } }
+        public string TooltipRecommendation { get { return Explanation != null ? Explanation.Recommendation : "Safe if project is inactive."; } }
+        public string TooltipPaths { get { return Explanation != null ? Explanation.PathPreview : Path; } }
     }
 
     /// <summary>

@@ -34,9 +34,9 @@ namespace CleanPC.Pro
                             else skips.Add("SKIP Recycle Bin " + t.Drive + ": error 0x" + rc.ToString("X"));
                             break;
                         }
-                    case TargetKind.Files: freed = CleanOps.DeleteFiles(t.Paths, skips); break;
-                    case TargetKind.RemoveDirs: foreach (var p in t.Paths) freed += CleanOps.DeleteTree(p, skips); break;
-                    default: foreach (var p in t.Paths) freed += CleanOps.DeleteContents(p, skips); break;
+                    case TargetKind.Files: freed = CleanOps.DeleteFiles(t.Paths, skips, t.CheckHardlinks); break;
+                    case TargetKind.RemoveDirs: foreach (var p in t.Paths) freed += CleanOps.DeleteTree(p, skips, t.CheckHardlinks); break;
+                    default: foreach (var p in t.Paths) freed += CleanOps.DeleteContents(p, skips, t.CheckHardlinks); break;
                 }
             }
             finally
@@ -52,7 +52,9 @@ namespace CleanPC.Pro
             public long Freed; public int Done; public bool Cancelled; public int SkippedItems;
             /// <summary>Every file skipped because it was in use (path + reason + size), for the Locked files panel.</summary>
             public List<SkipInfo> Locked = new List<SkipInfo>();
-            /// <summary>Files skipped for other reasons (access denied etc.); not retried.</summary>
+            /// <summary>Files skipped with UnauthorizedAccessException / ERROR_ACCESS_DENIED (may be memory-mapped DLLs/PYDs or ACL-denied).</summary>
+            public List<SkipInfo> AccessDenied = new List<SkipInfo>();
+            /// <summary>Files skipped for other reasons; not retried.</summary>
             public int OtherSkippedFiles;
         }
 
@@ -121,7 +123,12 @@ namespace CleanPC.Pro
                 res.Freed += df; res.Done++;
                 foreach (var s in skips) Log.Write(s);
                 TagRoots(t, skips);
-                foreach (var it in skips.Items) { if (it.Locked) res.Locked.Add(it); else res.OtherSkippedFiles++; }
+                foreach (var it in skips.Items)
+                {
+                    if (it.Kind == SkipKind.SharingViolation) res.Locked.Add(it);
+                    else if (it.Kind == SkipKind.AccessDenied) res.AccessDenied.Add(it);
+                    else res.OtherSkippedFiles++;
+                }
                 Log.Write("FREED " + Fmt.Size(df) + "  " + t.Name);
                 if (skips.Count > 0)
                 {

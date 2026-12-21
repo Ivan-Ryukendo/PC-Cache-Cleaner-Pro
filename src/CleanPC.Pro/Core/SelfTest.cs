@@ -33,6 +33,10 @@ namespace CleanPC.Pro
             Section("Process safety rules (what may never be closed)", () => ProcessRules());
             Section("Locked files: structured skips, Restart Manager, graceful close, retry", () => LockFlow(dir));
             Section("Force end (explicit) and PID-reuse protection", () => ForceAndGone());
+            Section("Memory-mapped AccessDenied lock diagnosis", () => MappedAccessDeniedFlow(dir));
+            Section("Hardlink-aware sizing & DuplicateFinder hardlink skip", () => HardlinkTests(dir));
+            Section("Generic bloat detectors (updaters, Squirrel, VS Code, autosaves)", () => BloatDetectorTests(dir));
+            Section("ItemExplainer, vector Icons.xaml & beta updater", () => ExplainerAndIconsAndBetaUpdater());
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

@@ -24,6 +24,7 @@ namespace CleanPC.Pro.Ui
                     ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.ToolWindow, Topmost = false
                 };
                 if (owner != null && owner.IsVisible) w.Owner = owner;
+                UiIcon.Apply(w);
                 w.SetResourceReference(Control.BackgroundProperty, "BgBrush");
                 w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
                 var sp = new StackPanel { Margin = new Thickness(16, 14, 16, 12) };

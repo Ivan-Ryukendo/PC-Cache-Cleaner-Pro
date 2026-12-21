@@ -5,6 +5,15 @@ using System.Threading;
 
 namespace CleanPC.Pro
 {
+    public struct SizeStats
+    {
+        public long LogicalBytes;
+        public long UniqueBytes;
+        public long ReclaimableBytes;
+        public long SharedExternalBytes;
+        public int HardlinkedFiles;
+    }
+
     /// <summary>
     /// Reparse-point-safe sizing and deleting. Every delete entry point re-runs CleanGuard. Locked/denied entries are
     /// skipped and reported as "SKIP path: reason"; reparse points (junctions/symlinks) are never followed.
@@ -16,12 +25,42 @@ namespace CleanPC.Pro
         /// <summary>Size of a file or folder tree; never follows junctions/symlinks; skips user exclusions.</summary>
         public static long DirSize(string path, CancellationToken ct, Action<string> current)
         {
-            long sum = 0;
+            return DirSizeEx(path, false, ct, current).LogicalBytes;
+        }
+
+        /// <summary>
+        /// Reparse-safe folder/file size with optional NTFS hardlink accounting.
+        /// When checkHardlinks is true, files sharing an inode inside the tree are counted once, and files whose
+        /// total link count exceeds the links seen inside the tree are classified as SharedExternalBytes (0 freed by deleting here).
+        /// </summary>
+        public static SizeStats DirSizeEx(string path, bool checkHardlinks, CancellationToken ct, Action<string> current)
+        {
+            var stats = new SizeStats();
+            Dictionary<string, long[]> inodes = checkHardlinks ? new Dictionary<string, long[]>(StringComparer.Ordinal) : null;
             try
             {
-                if (File.Exists(path)) return new FileInfo(path).Length;
-                if (!Directory.Exists(path)) return 0;
-                if (IsReparse(new DirectoryInfo(path))) return 0;
+                if (File.Exists(path))
+                {
+                    var fi = new FileInfo(path);
+                    if (IsReparse(fi)) return stats;
+                    long len = fi.Length;
+                    stats.LogicalBytes = len;
+                    stats.UniqueBytes = len;
+                    if (checkHardlinks)
+                    {
+                        var info = Native.GetFileLinkInfo(path);
+                        if (info.Valid && info.LinkCount > 1)
+                        {
+                            stats.HardlinkedFiles = 1;
+                            stats.SharedExternalBytes = len;
+                            return stats;
+                        }
+                    }
+                    stats.ReclaimableBytes = len;
+                    return stats;
+                }
+                if (!Directory.Exists(path)) return stats;
+                if (IsReparse(new DirectoryInfo(path))) return stats;
                 var st = new Stack<string>();
                 st.Push(path);
                 while (st.Count > 0)
@@ -40,20 +79,143 @@ namespace CleanPC.Pro
                                 {
                                     if (!CleanGuard.IsExcluded(fi.FullName)) st.Push(fi.FullName);
                                 }
-                                else sum += ((FileInfo)fi).Length;
+                                else
+                                {
+                                    long len = ((FileInfo)fi).Length;
+                                    stats.LogicalBytes += len;
+                                    if (inodes != null)
+                                    {
+                                        var info = Native.GetFileLinkInfo(fi.FullName);
+                                        if (info.Valid)
+                                        {
+                                            string key = info.VolumeSerial.ToString("X8") + ":" + info.FileIndex.ToString("X16");
+                                            long[] rec;
+                                            if (!inodes.TryGetValue(key, out rec))
+                                            {
+                                                inodes[key] = new long[] { info.FileSize > 0 ? info.FileSize : len, info.LinkCount, 1 };
+                                                stats.UniqueBytes += info.FileSize > 0 ? info.FileSize : len;
+                                            }
+                                            else
+                                            {
+                                                rec[2]++;
+                                                if (info.LinkCount > rec[1]) rec[1] = info.LinkCount;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            stats.UniqueBytes += len;
+                                            stats.ReclaimableBytes += len;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        stats.UniqueBytes += len;
+                                        stats.ReclaimableBytes += len;
+                                    }
+                                }
                             }
                             catch (Exception) { }
                         }
                     }
                     catch (Exception) { }
                 }
+                if (inodes != null)
+                {
+                    foreach (var rec in inodes.Values)
+                    {
+                        long sz = rec[0], totalLinks = rec[1], seen = rec[2];
+                        if (totalLinks > 1) stats.HardlinkedFiles++;
+                        if (totalLinks <= 1 || seen >= totalLinks) stats.ReclaimableBytes += sz;
+                        else stats.SharedExternalBytes += sz;
+                    }
+                }
             }
             catch (Exception) { }
-            return sum;
+            return stats;
+        }
+
+        /// <summary>Measures multiple paths together so hardlinks spanning sibling paths of one target are counted accurately.</summary>
+        public static SizeStats MultiSizeEx(IEnumerable<string> paths, bool checkHardlinks, CancellationToken ct, Action<string> current)
+        {
+            if (!checkHardlinks)
+            {
+                var tot = new SizeStats();
+                foreach (var p in paths)
+                {
+                    var s = DirSizeEx(p, false, ct, current);
+                    tot.LogicalBytes += s.LogicalBytes;
+                    tot.UniqueBytes += s.UniqueBytes;
+                    tot.ReclaimableBytes += s.ReclaimableBytes;
+                }
+                return tot;
+            }
+            var stats = new SizeStats();
+            var inodes = new Dictionary<string, long[]>(StringComparer.Ordinal);
+            foreach (var p in paths)
+            {
+                if (ct.IsCancellationRequested) break;
+                try
+                {
+                    if (File.Exists(p))
+                    {
+                        var fi = new FileInfo(p);
+                        if (IsReparse(fi)) continue;
+                        AddInodeFile(fi.FullName, fi.Length, inodes, ref stats);
+                        continue;
+                    }
+                    if (!Directory.Exists(p) || IsReparse(new DirectoryInfo(p))) continue;
+                    var st = new Stack<string>();
+                    st.Push(p);
+                    while (st.Count > 0)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        string d = st.Pop();
+                        if (current != null) current(d);
+                        try
+                        {
+                            foreach (var fi in new DirectoryInfo(d).EnumerateFileSystemInfos())
+                            {
+                                try
+                                {
+                                    if (IsReparse(fi)) continue;
+                                    if ((fi.Attributes & FileAttributes.Directory) != 0)
+                                    {
+                                        if (!CleanGuard.IsExcluded(fi.FullName)) st.Push(fi.FullName);
+                                    }
+                                    else AddInodeFile(fi.FullName, ((FileInfo)fi).Length, inodes, ref stats);
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+            foreach (var rec in inodes.Values)
+            {
+                long sz = rec[0], totalLinks = rec[1], seen = rec[2];
+                if (totalLinks > 1) stats.HardlinkedFiles++;
+                if (totalLinks <= 1 || seen >= totalLinks) stats.ReclaimableBytes += sz;
+                else stats.SharedExternalBytes += sz;
+            }
+            return stats;
+        }
+
+        static void AddInodeFile(string fullPath, long len, Dictionary<string, long[]> inodes, ref SizeStats stats)
+        {
+            stats.LogicalBytes += len;
+            var info = Native.GetFileLinkInfo(fullPath);
+            if (!info.Valid) { stats.UniqueBytes += len; stats.ReclaimableBytes += len; return; }
+            string key = info.VolumeSerial.ToString("X8") + ":" + info.FileIndex.ToString("X16");
+            long[] rec;
+            long sz = info.FileSize > 0 ? info.FileSize : len;
+            if (!inodes.TryGetValue(key, out rec)) { inodes[key] = new long[] { sz, info.LinkCount, 1 }; stats.UniqueBytes += sz; }
+            else { rec[2]++; if (info.LinkCount > rec[1]) rec[1] = info.LinkCount; }
         }
 
         /// <summary>Deletes the CONTENTS of a folder and keeps the folder.</summary>
-        public static long DeleteContents(string root, List<string> skips)
+        public static long DeleteContents(string root, List<string> skips, bool checkHardlinks = false)
         {
             string why;
             if (!CleanGuard.Check(root, true, out why)) { skips.Add("BLOCKED " + root + ": " + why); return 0; }
@@ -63,18 +225,18 @@ namespace CleanPC.Pro
                 var di = new DirectoryInfo(root);
                 if (!di.Exists) return 0;
                 if (IsReparse(di)) { skips.Add("SKIP " + root + ": reparse point (not followed)"); return 0; }
-                foreach (FileSystemInfo k in di.GetFileSystemInfos()) freed += DeleteEntry(k, skips);
+                foreach (FileSystemInfo k in di.GetFileSystemInfos()) freed += DeleteEntry(k, skips, checkHardlinks);
             }
             catch (Exception e) { skips.Add("SKIP " + root + ": " + e.Message); }
             return freed;
         }
 
         /// <summary>Deletes one whole folder tree (old release folders, stale dev artifact folders).</summary>
-        public static long DeleteTree(string path, List<string> skips)
+        public static long DeleteTree(string path, List<string> skips, bool checkHardlinks = false)
         {
             string why;
             if (!CleanGuard.Check(path, true, out why)) { skips.Add("BLOCKED " + path + ": " + why); return 0; }
-            long freed = DeleteContents(path, skips);
+            long freed = DeleteContents(path, skips, checkHardlinks);
             try
             {
                 var di = new DirectoryInfo(path);
@@ -84,7 +246,7 @@ namespace CleanPC.Pro
             return freed;
         }
 
-        public static long DeleteFiles(IEnumerable<string> paths, List<string> skips)
+        public static long DeleteFiles(IEnumerable<string> paths, List<string> skips, bool checkHardlinks = false)
         {
             long freed = 0;
             foreach (string p in paths)
@@ -98,16 +260,22 @@ namespace CleanPC.Pro
                     if (!fi.Exists) continue;
                     if (IsReparse(fi)) { skips.Add("SKIP " + p + ": reparse point"); continue; }
                     len = fi.Length;
+                    bool freesSpace = true;
+                    if (checkHardlinks)
+                    {
+                        var info = Native.GetFileLinkInfo(p);
+                        if (info.Valid && info.LinkCount > 1) freesSpace = false;
+                    }
                     if ((fi.Attributes & FileAttributes.ReadOnly) != 0) fi.Attributes = FileAttributes.Normal;
                     fi.Delete();
-                    freed += len;
+                    if (freesSpace) freed += len;
                 }
                 catch (Exception e) { Skip.File(skips, p, e, len); }
             }
             return freed;
         }
 
-        static long DeleteEntry(FileSystemInfo fi, List<string> skips)
+        static long DeleteEntry(FileSystemInfo fi, List<string> skips, bool checkHardlinks)
         {
             long freed = 0;
             try
@@ -122,7 +290,7 @@ namespace CleanPC.Pro
                 {
                     var di = (DirectoryInfo)fi;
                     int before = skips.Count;
-                    foreach (FileSystemInfo k in di.GetFileSystemInfos()) freed += DeleteEntry(k, skips);
+                    foreach (FileSystemInfo k in di.GetFileSystemInfos()) freed += DeleteEntry(k, skips, checkHardlinks);
                     try { di.Delete(false); } catch (Exception e) { if (skips.Count == before) skips.Add("SKIP " + fi.FullName + ": " + e.Message); }
                 }
                 else
@@ -132,14 +300,24 @@ namespace CleanPC.Pro
                     try
                     {
                         len = f.Length;
+                        bool freesSpace = true;
+                        if (checkHardlinks)
+                        {
+                            var info = Native.GetFileLinkInfo(f.FullName);
+                            if (info.Valid && info.LinkCount > 1) freesSpace = false;
+                        }
                         if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes = FileAttributes.Normal;
                         f.Delete();
-                        freed += len;
+                        if (freesSpace) freed += len;
                     }
                     catch (Exception e) { Skip.File(skips, fi.FullName, e, len); }
                 }
             }
-            catch (Exception e) { skips.Add("SKIP " + fi.FullName + ": " + e.Message); }
+            catch (Exception e)
+            {
+                if (fi is DirectoryInfo) skips.Add("SKIP " + fi.FullName + ": " + e.Message);
+                else Skip.File(skips, fi.FullName, e, 0);
+            }
             return freed;
         }
 

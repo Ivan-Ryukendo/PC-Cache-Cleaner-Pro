@@ -290,4 +290,34 @@
     <Style x:Key="ErrBanner" TargetType="Border" BasedOn="{StaticResource WarnBanner}">
         <Setter Property="Background" Value="{DynamicResource ErrBgBrush}"/>
     </Style>
+
+    <!-- rich hover card ToolTip explaining what an item is, what happens if deleted, and recommendation -->
+    <Style x:Key="ExplainedRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+        <Setter Property="ToolTipService.InitialShowDelay" Value="250"/>
+        <Setter Property="ToolTipService.ShowDuration" Value="25000"/>
+        <Setter Property="ToolTip">
+            <Setter.Value>
+                <ToolTip MaxWidth="460" Padding="0" BorderThickness="0" Background="Transparent"
+                         Visibility="{Binding DataContext.Settings.HoverCardVisibility, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Visible}">
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding RiskText}" FontWeight="SemiBold" FontSize="11" TextWrapping="NoWrap"/>
+                                </Border>
+                                <TextBlock Text="{Binding TooltipTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <TextBlock Text="What it is" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource TextDimBrush}"/>
+                            <TextBlock Text="{Binding TooltipWhat}" TextWrapping="Wrap" Margin="0,1,0,6"/>
+                            <TextBlock Text="If deleted" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource TextDimBrush}"/>
+                            <TextBlock Text="{Binding TooltipImpact}" TextWrapping="Wrap" Margin="0,1,0,6"/>
+                            <TextBlock Text="Recommendation" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource TextDimBrush}"/>
+                            <TextBlock Text="{Binding TooltipRecommendation}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,1,0,6"/>
+                            <TextBlock Text="{Binding TooltipPaths}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </ToolTip>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

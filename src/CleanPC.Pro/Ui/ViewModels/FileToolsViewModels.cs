@@ -34,6 +34,7 @@ namespace CleanPC.Pro.Ui
                 var drives = Main.SelectedDrives; if (drives.Count == 0) { Dialogs.Info("Large files", "Tick at least one drive."); return; }
                 int n = TopN;
                 var list = await Task.Run(() => LargeFileScanner.Scan(drives, n, prog, ct), ct);
+                foreach (var item in list) item.Explanation = ItemExplainer.ExplainFile(item.Path, item.Size, item.Modified);
                 Rows = new ObservableCollection<FileRow>(list);
                 foreach (var r in Rows) r.PropertyChanged += (s, e) => { if (e.PropertyName == "IsChecked") UpdateSummary(); };
                 UpdateSummary();
@@ -156,7 +157,7 @@ namespace CleanPC.Pro.Ui
                     gi++;
                     var files = g.Select(p => new FileInfo(p)).OrderBy(f => f.LastWriteTime).ToList();
                     wasted += files[0].Length * (files.Count - 1);
-                    foreach (var f in files) list.Add(new FileRow { Path = f.FullName, Size = f.Length, Modified = f.LastWriteTime, Group = gi });
+                    foreach (var f in files) list.Add(new FileRow { Path = f.FullName, Size = f.Length, Modified = f.LastWriteTime, Group = gi, Explanation = ItemExplainer.ExplainFile(f.FullName, f.Length, f.LastWriteTime) });
                 }
                 Rows = new ObservableCollection<FileRow>(list);
                 foreach (var r in Rows) r.PropertyChanged += (s, e) => { if (e.PropertyName == "IsChecked") UpdateSummary(gi, wasted); };
@@ -231,6 +232,7 @@ namespace CleanPC.Pro.Ui
                 int days = Days;
                 var roots = drives.Select(d => d + "\\").ToList();
                 var list = await Task.Run(() => StaleProjectScanner.Scan(roots, days, prog, ct), ct);
+                foreach (var item in list) item.Explanation = ItemExplainer.ExplainStaleProject(item);
                 Rows = new ObservableCollection<StaleProject>(list);
                 foreach (var r in Rows) r.PropertyChanged += (s, e) => { if (e.PropertyName == "IsChecked") Update(); };
                 Update();

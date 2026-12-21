@@ -238,6 +238,18 @@ namespace CleanPC.Pro.Ui
         public bool IsThemeDark { get { return Theme == "Dark"; } set { if (value) SetTheme("Dark"); } }
         public bool RestorePoint { get { return CleanPC.Pro.Settings.Current.RestorePointBeforeClean; } set { var s = CleanPC.Pro.Settings.Current; s.RestorePointBeforeClean = value; s.Save(); Raise(); } }
         public double WarnDropGB { get { return CleanPC.Pro.Settings.Current.WarnDropGB; } set { var s = CleanPC.Pro.Settings.Current; s.WarnDropGB = Math.Max(0.1, Math.Min(10000, value)); s.Save(); Raise(); } }
+        public bool ShowHoverExplanations { get { return CleanPC.Pro.Settings.Current.ShowHoverExplanations; } set { var s = CleanPC.Pro.Settings.Current; s.ShowHoverExplanations = value; s.Save(); Raise(); Raise("HoverCardVisibility"); } }
+        public Visibility HoverCardVisibility { get { return CleanPC.Pro.Settings.Current.ShowHoverExplanations ? Visibility.Visible : Visibility.Collapsed; } }
+        public bool HardlinkAwareSizing { get { return CleanPC.Pro.Settings.Current.HardlinkAwareSizing; } set { var s = CleanPC.Pro.Settings.Current; s.HardlinkAwareSizing = value; s.Save(); Raise(); } }
+        public bool ScanElectronUpdaters { get { return CleanPC.Pro.Settings.Current.ScanElectronUpdaters; } set { var s = CleanPC.Pro.Settings.Current; s.ScanElectronUpdaters = value; s.Save(); Raise(); } }
+        public bool ScanSquirrelPackages { get { return CleanPC.Pro.Settings.Current.ScanSquirrelPackages; } set { var s = CleanPC.Pro.Settings.Current; s.ScanSquirrelPackages = value; s.Save(); Raise(); } }
+        public bool ScanDevPackageCaches { get { return CleanPC.Pro.Settings.Current.ScanDevPackageCaches; } set { var s = CleanPC.Pro.Settings.Current; s.ScanDevPackageCaches = value; s.Save(); Raise(); } }
+        public bool ScanAiAgentCaches { get { return CleanPC.Pro.Settings.Current.ScanAiAgentCaches; } set { var s = CleanPC.Pro.Settings.Current; s.ScanAiAgentCaches = value; s.Save(); Raise(); } }
+        public bool ScanIdeExtensionCaches { get { return CleanPC.Pro.Settings.Current.ScanIdeExtensionCaches; } set { var s = CleanPC.Pro.Settings.Current; s.ScanIdeExtensionCaches = value; s.Save(); Raise(); } }
+        public bool ScanAdobeTelemetry { get { return CleanPC.Pro.Settings.Current.ScanAdobeTelemetry; } set { var s = CleanPC.Pro.Settings.Current; s.ScanAdobeTelemetry = value; s.Save(); Raise(); } }
+        public bool ScanClosedAppAutosaves { get { return CleanPC.Pro.Settings.Current.ScanClosedAppAutosaves; } set { var s = CleanPC.Pro.Settings.Current; s.ScanClosedAppAutosaves = value; s.Save(); Raise(); } }
+        public int AutosaveMinAgeDays { get { return CleanPC.Pro.Settings.Current.AutosaveMinAgeDays; } set { var s = CleanPC.Pro.Settings.Current; s.AutosaveMinAgeDays = Math.Max(1, Math.Min(3650, value)); s.Save(); Raise(); } }
+        public string ModeText { get { return AppInfo.IsPortableMode ? "Portable mode (data stored next to exe)" : "Standard mode (data stored in %APPDATA%\\CleanPC-Pro)"; } }
         public string DataFolder { get { return AppInfo.DataDir; } }
         public string LogPath { get { return Log.Path ?? "(not available)"; } }
 

@@ -38,7 +38,9 @@ namespace CleanPC.Pro
     public class LockDiagnosisResult
     {
         public List<LockHolder> Holders = new List<LockHolder>();
-        public int Analysed, NotAnalysed, NoHolderFound;
+        /// <summary>Access-denied files that Restart Manager or loaded-module scan confirmed are held by a running process.</summary>
+        public List<SkipInfo> ConfirmedLockedAccessDenied = new List<SkipInfo>();
+        public int Analysed, NotAnalysed, NoHolderFound, PermissionDeniedCount;
         public string Error;
     }
 
@@ -133,36 +135,141 @@ namespace CleanPC.Pro
         /// </summary>
         public static LockDiagnosisResult Diagnose(IList<SkipInfo> locked, CancellationToken ct, IProgress<string> prog, int maxFiles = 500)
         {
+            return Diagnose(locked, null, ct, prog, maxFiles);
+        }
+
+        /// <summary>
+        /// Attributes locked (sharing violation) AND access-denied skips (memory-mapped DLLs/PYDs/EXEs) to the process(es) holding them.
+        /// Uses a batched 50-file Restart Manager pre-filter before per-file sessions, plus a loaded-module fallback for native binaries.
+        /// Genuine ACL denials (zero holders found) are counted separately in PermissionDeniedCount.
+        /// </summary>
+        public static LockDiagnosisResult Diagnose(IList<SkipInfo> locked, IList<SkipInfo> accessDenied, CancellationToken ct, IProgress<string> prog, int maxFiles = 500)
+        {
             var res = new LockDiagnosisResult();
             var byKey = new Dictionary<string, LockHolder>();
-            var distinct = locked.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            var combined = new List<SkipInfo>();
+            if (locked != null) combined.AddRange(locked);
+            if (accessDenied != null) combined.AddRange(accessDenied);
+            var distinct = combined.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
             res.NotAnalysed = Math.Max(0, distinct.Count - maxFiles);
-            int n = 0;
-            foreach (var it in distinct.Take(maxFiles))
+            var toCheck = distinct.Take(maxFiles).ToList();
+            var stillUnresolvedBinaries = new List<SkipInfo>();
+
+            // Batched pre-filter (50 files per RM session) avoids stalling on hundreds of pure ACL denials.
+            const int BatchSize = 50;
+            int done = 0;
+            for (int b = 0; b < toCheck.Count; b += BatchSize)
             {
-                if (ct.IsCancellationRequested) { res.NotAnalysed += distinct.Count - n; break; }
-                n++;
-                if (prog != null && n % 10 == 1) prog.Report("Asking Windows who holds the locked files (" + n + "/" + Math.Min(distinct.Count, maxFiles) + ")...");
-                string err;
-                var hs = WhoHolds(new[] { it.Path }, out err);
-                res.Analysed++;
-                if (err != null && res.Error == null) res.Error = err;
-                if (hs.Count == 0) { res.NoHolderFound++; continue; }
-                foreach (var x in hs)
+                if (ct.IsCancellationRequested) { res.NotAnalysed += toCheck.Count - b; break; }
+                var chunk = toCheck.Skip(b).Take(BatchSize).ToList();
+                if (prog != null) prog.Report("Asking Windows who holds skipped files (" + (b + 1) + "-" + Math.Min(toCheck.Count, b + chunk.Count) + "/" + toCheck.Count + ")...");
+                string berr;
+                var bHolders = WhoHolds(chunk.Select(x => x.Path), out berr);
+                if (berr != null && res.Error == null) res.Error = berr;
+                if (bHolders.Count == 0 && chunk.Count > 1)
                 {
-                    string k = x.Pid + ":" + x.StartFileTime;
-                    LockHolder lh;
-                    if (!byKey.TryGetValue(k, out lh))
+                    foreach (var it in chunk)
                     {
-                        lh = new LockHolder { Pid = x.Pid, StartFileTime = x.StartFileTime, Name = x.AppName, Service = x.Service, AppType = x.AppType };
-                        Enrich(lh);
-                        byKey[k] = lh; res.Holders.Add(lh);
+                        res.Analysed++;
+                        if (it.Kind == SkipKind.AccessDenied)
+                        {
+                            if (IsNativeBinary(it.Path)) stillUnresolvedBinaries.Add(it);
+                            else res.PermissionDeniedCount++;
+                        }
+                        else res.NoHolderFound++;
                     }
-                    lh.Files.Add(it);
+                    done += chunk.Count;
+                    continue;
+                }
+                foreach (var it in chunk)
+                {
+                    if (ct.IsCancellationRequested) { res.NotAnalysed += toCheck.Count - done; break; }
+                    done++;
+                    if (prog != null && done % 10 == 1) prog.Report("Identifying locking programs (" + done + "/" + toCheck.Count + ")...");
+                    string err;
+                    var hs = WhoHolds(new[] { it.Path }, out err);
+                    res.Analysed++;
+                    if (err != null && res.Error == null) res.Error = err;
+                    if (hs.Count == 0)
+                    {
+                        if (it.Kind == SkipKind.AccessDenied)
+                        {
+                            if (IsNativeBinary(it.Path)) stillUnresolvedBinaries.Add(it);
+                            else res.PermissionDeniedCount++;
+                        }
+                        else res.NoHolderFound++;
+                        continue;
+                    }
+                    AttachHolders(byKey, res, it, hs);
                 }
             }
+
+            // Loaded-module fallback for .dll/.pyd/.exe/.node AccessDenied files RM didn't attribute.
+            if (stillUnresolvedBinaries.Count > 0 && !ct.IsCancellationRequested)
+            {
+                if (prog != null) prog.Report("Checking loaded modules for " + stillUnresolvedBinaries.Count + " binary file(s)...");
+                var wanted = new HashSet<string>(stillUnresolvedBinaries.Select(x => x.Path), StringComparer.OrdinalIgnoreCase);
+                var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in Process.GetProcesses())
+                {
+                    try
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        int pid = p.Id;
+                        if (pid <= 4) continue;
+                        var mods = Native.LoadedModules(pid);
+                        if (mods.Count == 0) continue;
+                        foreach (var m in mods)
+                        {
+                            if (!wanted.Contains(m)) continue;
+                            var it = stillUnresolvedBinaries.FirstOrDefault(x => string.Equals(x.Path, m, StringComparison.OrdinalIgnoreCase));
+                            if (it == null) continue;
+                            matched.Add(it.Path);
+                            long ft = 0; try { ft = p.StartTime.ToFileTime(); } catch { }
+                            AttachHolders(byKey, res, it, new List<Holder> { new Holder { Pid = pid, StartFileTime = ft, AppName = p.ProcessName, AppType = 5 } });
+                        }
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+                foreach (var it in stillUnresolvedBinaries)
+                    if (!matched.Contains(it.Path)) res.PermissionDeniedCount++;
+            }
+
             res.Holders.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
             return res;
+        }
+
+        static bool IsNativeBinary(string path)
+        {
+            try
+            {
+                string ext = Path.GetExtension(path).ToLowerInvariant();
+                return ext == ".dll" || ext == ".pyd" || ext == ".exe" || ext == ".node" || ext == ".ocx" || ext == ".so";
+            }
+            catch { return false; }
+        }
+
+        static void AttachHolders(Dictionary<string, LockHolder> byKey, LockDiagnosisResult res, SkipInfo it, List<Holder> hs)
+        {
+            if (it.Kind == SkipKind.AccessDenied)
+            {
+                if (!res.ConfirmedLockedAccessDenied.Any(x => string.Equals(x.Path, it.Path, StringComparison.OrdinalIgnoreCase)))
+                    res.ConfirmedLockedAccessDenied.Add(it);
+            }
+            foreach (var x in hs)
+            {
+                string k = x.Pid + ":" + x.StartFileTime;
+                LockHolder lh;
+                if (!byKey.TryGetValue(k, out lh))
+                {
+                    lh = new LockHolder { Pid = x.Pid, StartFileTime = x.StartFileTime, Name = x.AppName, Service = x.Service, AppType = x.AppType };
+                    Enrich(lh);
+                    byKey[k] = lh; res.Holders.Add(lh);
+                }
+                if (!lh.Files.Any(f => string.Equals(f.Path, it.Path, StringComparison.OrdinalIgnoreCase)))
+                    lh.Files.Add(it);
+            }
         }
 
         static void Enrich(LockHolder lh)

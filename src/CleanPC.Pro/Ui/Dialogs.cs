@@ -23,6 +23,7 @@ namespace CleanPC.Pro.Ui
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, ResizeMode = ResizeMode.CanResizeWithGrip
             };
             var o = Owner; if (o != null && o.IsVisible) w.Owner = o; else w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            UiIcon.Apply(w);
             w.SetResourceReference(Control.BackgroundProperty, "BgBrush");
             w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
             return w;
@@ -93,6 +94,7 @@ namespace CleanPC.Pro.Ui
                 ShowInTaskbar = false
             };
             var o = Owner; if (o != null && o.IsVisible) w.Owner = o;
+            UiIcon.Apply(w);
             w.SetResourceReference(Control.BackgroundProperty, "BgBrush");
             w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
             var g = new Grid { Margin = new Thickness(14) };

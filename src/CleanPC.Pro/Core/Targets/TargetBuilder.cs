@@ -65,11 +65,26 @@ namespace CleanPC.Pro
                 if (ex.Count == 0) return;
                 S.Add(new Target { Name = name, Category = cat, Paths = ex, Kind = kind, DefaultChecked = chk, Note = note, Drive = drv, Service = svc, IsChecked = chk });
             };
+            Action<string, string, IEnumerable<string>, TargetKind, bool, string, string, bool> addSH = (name, cat, paths, kind, chk, note, drv, hl) =>
+            {
+                var ex = new List<string>();
+                foreach (var p in paths)
+                    if (!string.IsNullOrEmpty(p) && !ex.Contains(p, StringComparer.OrdinalIgnoreCase) && Exists(p)) { ex.Add(p); explicitP.Add(p.TrimEnd('\\')); }
+                if (ex.Count == 0) return;
+                S.Add(new Target { Name = name, Category = cat, Paths = ex, Kind = kind, DefaultChecked = chk, Note = note, Drive = drv, IsChecked = chk, CheckHardlinks = hl });
+            };
             Action<string, string, IEnumerable<string>, TargetKind, bool, string, string, long> addPre = (name, cat, paths, kind, chk, note, drv, size) =>
             {
                 var pl = paths.ToList();
                 if (size <= 0 || pl.Count == 0) return;
                 S.Add(new Target { Name = name, Category = cat, Paths = pl, Kind = kind, DefaultChecked = chk, Note = note, Drive = drv, Size = size, IsChecked = chk });
+            };
+            Action<string, string, IEnumerable<string>, TargetKind, bool, string, string, long, bool> addPreH = (name, cat, paths, kind, chk, note, drv, size, hl) =>
+            {
+                var pl = paths.ToList();
+                if (size <= 0 || pl.Count == 0) return;
+                foreach (var p in pl) explicitP.Add(p.TrimEnd('\\'));
+                S.Add(new Target { Name = name, Category = cat, Paths = pl, Kind = kind, DefaultChecked = chk, Note = note, Drive = drv, Size = size, IsChecked = chk, CheckHardlinks = hl });
             };
             Action<string, IEnumerable<string>, string, long> addRep = (name, paths, note, size) =>
                 Rep.Add(new Target { Name = name, Category = "Report", Paths = paths.ToList(), Kind = TargetKind.Report, Note = note, Drive = "", Size = size });
@@ -91,7 +106,7 @@ namespace CleanPC.Pro
             if (doSys)
             {
                 sweep = new DriveWorker();
-                var names = new HashSet<string>(new[] { "cache", "cache_data", "code cache", "gpucache", "cachedata", "dawngraphitecache", "dawnwebgpucache", "dawncache", "grshadercache", "shadercache" });
+                var names = new HashSet<string>(new[] { "cache", "cache_data", "code cache", "gpucache", "cachedata", "dawngraphitecache", "dawnwebgpucache", "dawncache", "grshadercache", "shadercache", "extensions_crx_cache", "component_crx_cache" });
                 foreach (var r in new[] { L, R, PD + "\\Microsoft\\Windows\\Containers" })
                 {
                     if (string.IsNullOrEmpty(r) || !Directory.Exists(r)) continue;
@@ -160,7 +175,7 @@ namespace CleanPC.Pro
                 // Dev / package caches
                 var uvc = new List<string> { L + "\\uv\\cache" }; if (!string.IsNullOrEmpty(Env("UV_CACHE_DIR"))) uvc.Add(Env("UV_CACHE_DIR"));
                 addS("pip cache (Python)", "Dev", new[] { L + "\\pip\\Cache", L + "\\pip\\cache" }, TargetKind.Contents, true, "", sys, null);
-                addS("uv cache (Python)", "Dev", uvc, TargetKind.Contents, true, "", sys, null);
+                addSH("uv cache (Python)", "Dev", uvc, TargetKind.Contents, true, "", sys, true);
                 addS("npm cache (Node)", "Dev", new[] { L + "\\npm-cache", R + "\\npm-cache" }, TargetKind.Contents, true, "", sys, null);
                 addS("Yarn cache (Node)", "Dev", new[] { L + "\\Yarn\\Cache" }, TargetKind.Contents, true, "", sys, null);
                 addS("Go build cache", "Dev", new[] { L + "\\go-build" }, TargetKind.Contents, true, "", sys, null);
@@ -216,6 +231,8 @@ namespace CleanPC.Pro
                     }
                     catch { }
                 }
+                // Future-proof pattern-based bloat detectors (updaters, Squirrel, dev caches, IDE orphans, AI temp, Adobe telemetry, closed-app autosaves)
+                BloatDetectors.AddAll(sys, Settings.Current, addSH, addPreH, addRep, ct);
             }
 
             foreach (var d in drives)
@@ -257,11 +274,12 @@ namespace CleanPC.Pro
                 foreach (var kv in groups) addS(kv.Key, "Browser/App", kv.Value, TargetKind.Contents, true, "", sys, null);
             }
 
-            // 5) measure everything in the background (4 at a time)
+            // 5) measure everything in the background (4 at a time; hardlink-aware when flagged)
             var pending = S.Where(t => t.Size < 0).ToList();
             if (pending.Count > 0)
             {
                 string curSize = "";
+                bool hlEnabled = Settings.Current.HardlinkAwareSizing;
                 var po = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct };
                 var t0 = Task.Run(() =>
                 {
@@ -269,9 +287,19 @@ namespace CleanPC.Pro
                     {
                         Parallel.ForEach(pending, po, t =>
                         {
-                            long s = 0;
-                            foreach (var p in t.Paths) { curSize = p; s += CleanOps.DirSize(p, ct, null); }
-                            t.Size = s;
+                            bool useHl = hlEnabled && t.CheckHardlinks;
+                            var st = CleanOps.MultiSizeEx(t.Paths, useHl, ct, p => curSize = p);
+                            if (useHl)
+                            {
+                                t.Size = st.ReclaimableBytes;
+                                t.SharedHardlinkBytes = st.SharedExternalBytes;
+                                if (st.SharedExternalBytes > 0)
+                                    t.Note = (string.IsNullOrEmpty(t.Note) ? "" : t.Note + "  ") + "(+" + Fmt.Size(st.SharedExternalBytes) + " hardlinked to active files - not freed by cache cleanup)";
+                            }
+                            else
+                            {
+                                t.Size = st.LogicalBytes;
+                            }
                         });
                     }
                     catch (OperationCanceledException) { }
@@ -322,10 +350,13 @@ namespace CleanPC.Pro
                 addPre(string.Format("{0} [{1}]", dd[0], root), "Drive junk", paths, (TargetKind)dd[1], (bool)dd[2], (string)dd[3], root, size);
             }
 
-            // 7) split into deletable vs report-only
+            // 7) split into deletable vs report-only + attach plain-English hover explanations
             var targets = new List<Target>();
-            var repMeasure = new List<Target>();
-            foreach (var t in S) { if (t.Kind == TargetKind.Report) continue; if (t.Size > 0) targets.Add(t); }
+            foreach (var t in S)
+            {
+                if (t.Kind == TargetKind.Report) continue;
+                if (t.Size > 0 || t.SharedHardlinkBytes > 0) { t.Explanation = ItemExplainer.ExplainTarget(t); targets.Add(t); }
+            }
             foreach (var t in Rep.Where(r => r.Size < 0).ToList())
             {   // fnm rows: measure now
                 long s = 0; foreach (var p in t.Paths) s += CleanOps.DirSize(p, ct, null); t.Size = s;
@@ -379,6 +410,7 @@ namespace CleanPC.Pro
                 catch { }
             }
 
+            foreach (var r in Rep) if (r.Explanation == null) r.Explanation = ItemExplainer.ExplainTarget(r);
             return new ScanResult
             {
                 Targets = targets,

@@ -33,6 +33,7 @@ namespace CleanPC.Pro
             Log.Write("=== Run start (GUI v" + AppInfo.InformationalVersion + ") === admin=" + AppInfo.IsAdmin + " os=" + Environment.OSVersion.Version + " host=" + Environment.MachineName);
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             ThemeManager.Apply(Settings.Current.Theme);
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CleanPC-Pro;component/Ui/Themes/Icons.xaml", UriKind.Absolute) });
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/CleanPC-Pro;component/Ui/Themes/Controls.xaml", UriKind.Absolute) });
             app.DispatcherUnhandledException += (s, e) => { e.Handled = true; ErrorPanel.Show("UI thread exception", e.Exception, false); };
             UserPreferenceChangedEventHandler pref = (s, e) =>

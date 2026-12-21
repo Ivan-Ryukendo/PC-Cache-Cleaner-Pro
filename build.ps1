@@ -27,6 +27,27 @@ $f = Get-Item .\dist\CleanPC-Pro.exe
 "{0}  {1:N0} bytes  version {2}" -f $f.FullName, $f.Length, $f.VersionInfo.FileVersion
 "SHA-256: " + (Get-FileHash $f.FullName -Algorithm SHA256).Hash
 
+# Verify multi-size embedded app icon (16, 32, 48, 256)
+Add-Type -AssemblyName System.Drawing
+if (-not ('Win32.IconProbe' -as [type])) {
+    Add-Type -Namespace Win32 -Name IconProbe -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, System.IntPtr[] icons, uint[] ids, uint n, uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool DestroyIcon(System.IntPtr h);
+'@
+}
+$assoc = [System.Drawing.Icon]::ExtractAssociatedIcon($f.FullName)
+if (-not $assoc) { throw "Icon verification failed: exe has no associated icon." }
+$assoc.Dispose()
+foreach ($sz in 16, 32, 48, 256) {
+    $h = New-Object 'System.IntPtr[]' 1; $id = New-Object 'uint32[]' 1
+    $n = [Win32.IconProbe]::PrivateExtractIcons($f.FullName, 0, $sz, $sz, $h, $id, 1, 0)
+    if ($n -lt 1 -or $h[0] -eq [System.IntPtr]::Zero) { throw "Icon verification failed: missing ${sz}x${sz} icon in CleanPC-Pro.exe." }
+    [void][Win32.IconProbe]::DestroyIcon($h[0])
+}
+Write-Host "Icon verification OK (16/32/48/256 px embedded)." -ForegroundColor Green
+
 if ($SelfTest) {
     $tmp = Join-Path $env:TEMP 'CleanPCProSelfTestBuild'
     dotnet build $proj -c Release -p:UseInvoker=true --no-incremental -o $tmp | Out-Null

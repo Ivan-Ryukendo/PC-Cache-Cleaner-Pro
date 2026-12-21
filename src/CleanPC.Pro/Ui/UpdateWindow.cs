@@ -13,18 +13,19 @@ namespace CleanPC.Pro.Ui
         class Row
         {
             public string Repo, Asset, Current; public bool IsSelf;
-            public TextBlock Result; public Button Check, Download, Page; public ReleaseInfo Release;
+            public TextBlock Result; public Button Check, Download, Page; public CheckBox BetaCheck; public ReleaseInfo Release;
         }
 
         public UpdateWindow()
         {
             Title = "Check for updates"; Width = 640; SizeToContent = SizeToContent.Height; MinWidth = 460; MaxHeight = SystemParameters.WorkArea.Height * 0.92;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
+            UiIcon.Apply(this);
             SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
             var root = new StackPanel { Margin = new Thickness(18) };
             root.Children.Add(Dialogs.Text("Nothing is contacted until you press a Check button. Updates are never installed automatically: the new file is only downloaded, and you decide when (and whether) to run it."));
-            root.Children.Add(Section("PC Cache Cleaner Pro  (this edition, " + AppInfo.InformationalVersion + ")", "Full-featured edition: " + AppInfo.ProRepo, AppInfo.ProRepo, AppInfo.ProAsset, AppInfo.InformationalVersion, true));
-            root.Children.Add(Section("PC Cache Cleaner - Standard edition  (the lighter edition)", "Small PowerShell-based tool, a separate product: " + AppInfo.StandardRepo, AppInfo.StandardRepo, AppInfo.StandardAsset, "0.0.0", false));
+            root.Children.Add(Section("PC Cache Cleaner Pro  (this edition, " + AppInfo.InformationalVersion + ")", "Full-featured free & open-source edition: " + AppInfo.ProRepo, AppInfo.ProRepo, AppInfo.ProAsset, AppInfo.InformationalVersion, true));
+            root.Children.Add(Section("PC Cache Cleaner - Standard edition  (legacy archived PowerShell v1.2.1)", "Legacy edition superseded by Pro — kept archived on GitHub: " + AppInfo.StandardRepo, AppInfo.StandardRepo, AppInfo.StandardAsset, "0.0.0", false));
             var close = new Button { Content = "Close", IsCancel = true, IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
             close.Click += (s, e) => Close();
             root.Children.Add(close);
@@ -42,6 +43,11 @@ namespace CleanPC.Pro.Ui
             var s2 = Dialogs.Text(sub, true); sp.Children.Add(s2);
             r.Result = new TextBlock { Text = "Not checked yet.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
             sp.Children.Add(r.Result);
+            if (self)
+            {
+                r.BetaCheck = new CheckBox { Content = "Include beta / pre-release builds", IsChecked = current.Contains("-"), Margin = new Thickness(0, 0, 0, 8) };
+                sp.Children.Add(r.BetaCheck);
+            }
             var row = new WrapPanel();
             r.Check = new Button { Content = "Check now", MinWidth = 100 };
             r.Download = new Button { Content = "Download...", Visibility = Visibility.Collapsed };
@@ -58,9 +64,10 @@ namespace CleanPC.Pro.Ui
         async Task DoCheck(Row r)
         {
             r.Check.IsEnabled = false; r.Result.Text = "Contacting GitHub..."; r.Download.Visibility = Visibility.Collapsed; r.Page.Visibility = Visibility.Collapsed;
+            bool incBeta = r.BetaCheck != null && r.BetaCheck.IsChecked == true;
             try
             {
-                var res = await Task.Run(() => UpdateChecker.Check(r.Repo, r.Asset, r.Current));
+                var res = await Task.Run(() => UpdateChecker.Check(r.Repo, r.Asset, r.Current, incBeta));
                 r.Release = res.Release;
                 string extra = res.Release != null ? "\nLatest: " + res.Release.Tag + (res.Release.Published.Length >= 10 ? " (" + res.Release.Published.Substring(0, 10) + ")" : "") + ", " + r.Asset + " " + Fmt.Size(res.Release.AssetSize) : "";
                 if (!r.IsSelf && res.Release != null) res.Message = "Latest Standard edition release: " + res.Release.Tag + ". (This is a different, lighter product - not an update of Pro.)";
@@ -89,6 +96,7 @@ namespace CleanPC.Pro.Ui
             _rel = rel; _self = self;
             Title = "Download " + rel.AssetName; Width = 600; SizeToContent = SizeToContent.Height; MinWidth = 440; WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
             MaxHeight = SystemParameters.WorkArea.Height * 0.92;
+            UiIcon.Apply(this);
             SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
             var sp = new StackPanel { Margin = new Thickness(18) };
             sp.Children.Add(Dialogs.Text("Download " + rel.AssetName + " " + rel.Tag + " (" + Fmt.Size(rel.AssetSize) + ")\nThe file is saved as a .part first and renamed only when the size matches. It is never run and never replaces the program you are using."));

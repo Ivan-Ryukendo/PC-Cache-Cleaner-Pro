@@ -109,7 +109,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" MinHeight="96" x:Name="CleanGrid" ItemsSource="{Binding Targets}" MouseDoubleClick="Grid_DoubleClick" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Cleanup items">
+                    <DataGrid Grid.Row="1" MinHeight="96" x:Name="CleanGrid" ItemsSource="{Binding Targets}" RowStyle="{StaticResource ExplainedRowStyle}" MouseDoubleClick="Grid_DoubleClick" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Cleanup items">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Del">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to delete this item"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -130,7 +130,7 @@
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding PathCount}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Note / result" Width="3*" MinWidth="220" SortMemberPath="Note">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding NoteOrStatus}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SummaryText}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -204,7 +204,7 @@
                         <Button Content="Find large files" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
                         <TextBlock Text="{Binding Summary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Large files">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Large files">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to send this file to the Recycle Bin"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -254,7 +254,7 @@
                         <Button Content="Remove copies from folder..." Command="{Binding RemoveFolderCommand}" Margin="0,0,12,4" ToolTip="Ticks the copies inside the chosen folder, in groups that also have a copy outside it"/>
                         <TextBlock Text="{Binding FoldersText}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4" TextWrapping="Wrap"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Duplicate files">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Duplicate files">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick the copy to remove (keep at least one per group)"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -301,7 +301,7 @@
                         <Button Content="Find stale folders" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
                         <TextBlock Text="node_modules, Rust target, .venv, __pycache__, .gradle, build - regenerable folders only. All start unticked." Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
                     </WrapPanel>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Stale dev folders">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" PreviewKeyDown="Grid_KeyDown" AutomationProperties.Name="Stale dev folders">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Del">
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -465,7 +465,7 @@
                 <Grid DataContext="{Binding Report}">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="2*" MinHeight="120"/><RowDefinition Height="3*" MinHeight="170"/></Grid.RowDefinitions>
                     <TextBlock Text="Information only. Big virtual disks (WSL/Docker/Application Guard/WSA), shadow copies / System Restore and installed Node versions are NEVER deleted by this tool - the last column says how to deal with them yourself. Filled by the Cleanup scan." Style="{StaticResource Dim}" Margin="0,0,0,8"/>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" AutomationProperties.Name="Report only items" Margin="0,0,0,8">
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" RowStyle="{StaticResource ExplainedRowStyle}" AutomationProperties.Name="Report only items" Margin="0,0,0,8">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Item" Width="2*" MinWidth="150" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
@@ -597,8 +597,24 @@
                             <Button Content="Remove scheduled task" Command="{Binding ScheduleRemoveCommand}" Margin="0,0,8,4"/>
                         </WrapPanel>
 
+                        <TextBlock Text="Scan &amp; hover card options" FontWeight="SemiBold" FontSize="14" Margin="0,4,0,6"/>
+                        <CheckBox Content="Show hover explanation pop-up cards on rows (what each file does &amp; safety advice)" IsChecked="{Binding ShowHoverExplanations}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Hardlink-aware sizing (accurate reclaimable bytes for uv cache, pnpm store &amp; duplicates)" IsChecked="{Binding HardlinkAwareSizing}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan Electron *-updater installers (&gt;24h old)" IsChecked="{Binding ScanElectronUpdaters}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan Squirrel update packages (.nupkg) and old app-* versions" IsChecked="{Binding ScanSquirrelPackages}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan extra dev caches (pnpm, Bun, Go, Scoop old versions, failed npm temp dirs)" IsChecked="{Binding ScanDevPackageCaches}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan AI agent temp/staging/old update binaries (never touches chats or DBs)" IsChecked="{Binding ScanAiAgentCaches}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan IDE caches, Crashpad, obsolete &amp; orphaned extensions (VS Code, Cursor, Antigravity)" IsChecked="{Binding ScanIdeExtensionCaches}" Margin="0,0,0,4"/>
+                        <CheckBox Content="Scan Adobe Dunamis telemetry &amp; GrowthSDK promo DBs (optional, unticked)" IsChecked="{Binding ScanAdobeTelemetry}" Margin="0,0,0,4"/>
+                        <WrapPanel Margin="0,0,0,10">
+                            <CheckBox Content="Scan closed-app old autosaved files older than" IsChecked="{Binding ScanClosedAppAutosaves}" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding AutosaveMinAgeDays, UpdateSourceTrigger=LostFocus}" Width="48" Margin="0,0,6,0" VerticalContentAlignment="Center"/>
+                            <TextBlock Text="days (always unticked / Review)" VerticalAlignment="Center" Style="{StaticResource Dim}"/>
+                        </WrapPanel>
+
                         <TextBlock Text="Export and files" FontWeight="SemiBold" FontSize="14" Margin="0,4,0,6"/>
                         <WrapPanel Margin="0,0,0,4"><Button Content="Export last scan to HTML / CSV..." Command="{Binding ExportCommand}" Margin="0,0,8,4"/></WrapPanel>
+                        <TextBlock Text="{Binding ModeText}" Style="{StaticResource Dim}" Margin="0,0,0,2"/>
                         <TextBlock Margin="0,0,0,2"><Run Text="Settings, history: "/><Run Text="{Binding DataFolder, Mode=OneWay}" FontFamily="Consolas"/></TextBlock>
                         <TextBlock Margin="0,0,0,10"><Run Text="Log: "/><Run Text="{Binding LogPath, Mode=OneWay}" FontFamily="Consolas"/></TextBlock>
 

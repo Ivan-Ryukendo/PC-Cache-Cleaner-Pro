@@ -21,11 +21,13 @@ namespace CleanPC.Pro
         const ushort FOF_SILENT = 0x4, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOERRORUI = 0x400, FOF_WANTNUKEWARNING = 0x4000;
 
         /// <summary>
-        /// Sends ONE path to the Recycle Bin (FOF_ALLOWUNDO). Never a deliberate permanent delete: if Windows would have
-        /// to destroy the file instead of recycling it, FOF_WANTNUKEWARNING makes the shell ask first.
+        /// Sends ONE file or folder to the Recycle Bin (FOF_ALLOWUNDO). Never a deliberate permanent delete: if Windows would
+        /// have to destroy the item instead of recycling it, FOF_WANTNUKEWARNING makes the shell ask first.
         /// Returns null on success, otherwise a reason.
         /// </summary>
-        public static string RecycleOne(string path)
+        public static string RecycleOne(string path) { return RecyclePath(path); }
+
+        public static string RecyclePath(string path)
         {
             int rc; bool aborted;
             string from = path + "\0";   // marshaller appends the second NUL
@@ -46,7 +48,7 @@ namespace CleanPC.Pro
             catch (Exception e) { return e.Message; }
             if (aborted) return "cancelled / would not fit in the Recycle Bin (kept)";
             if (rc != 0) return "Windows error 0x" + rc.ToString("X");
-            return System.IO.File.Exists(path) ? "file still exists after the operation" : null;
+            return (System.IO.File.Exists(path) || System.IO.Directory.Exists(path)) ? "item still exists after the operation" : null;
         }
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
@@ -92,16 +94,78 @@ namespace CleanPC.Pro
             finally { if (pf != IntPtr.Zero) Marshal.FreeHGlobal(pf); }
         }
 
-        // ---- resolve a directory link (junction/symlink) to its final target ----
+        // ---- resolve a directory link (junction/symlink) to its final target + hardlink metadata ----
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr tmpl);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern uint GetFinalPathNameByHandle(IntPtr h, StringBuilder sb, uint len, uint flags);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(IntPtr h, out BY_HANDLE_FILE_INFORMATION info);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct FILETIME_RAW { public uint Low; public uint High; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BY_HANDLE_FILE_INFORMATION
+        {
+            public uint FileAttributes;
+            public FILETIME_RAW CreationTime;
+            public FILETIME_RAW LastAccessTime;
+            public FILETIME_RAW LastWriteTime;
+            public uint VolumeSerialNumber;
+            public uint FileSizeHigh;
+            public uint FileSizeLow;
+            public uint NumberOfLinks;
+            public uint FileIndexHigh;
+            public uint FileIndexLow;
+        }
+
+        public struct FileLinkInfo
+        {
+            public bool Valid;
+            public uint VolumeSerial;
+            public ulong FileIndex;
+            public uint LinkCount;
+            public long FileSize;
+        }
+
+        public static string ToLongPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            if (path.StartsWith(@"\\?\")) return path;
+            if (path.Length >= 248 && path.Length >= 3 && path[1] == ':' && path[2] == '\\') return @"\\?\" + path;
+            return path;
+        }
+
+        /// <summary>
+        /// Reads NTFS VolumeSerial, FileIndex, NumberOfLinks and size using metadata-only access (dwDesiredAccess = 0),
+        /// so it succeeds even on exclusively locked files. Never follows reparse points.
+        /// </summary>
+        public static FileLinkInfo GetFileLinkInfo(string path)
+        {
+            var res = new FileLinkInfo();
+            if (string.IsNullOrEmpty(path)) return res;
+            IntPtr h = CreateFile(ToLongPath(path), 0, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);   // FILE_FLAG_OPEN_REPARSE_POINT
+            if (h == new IntPtr(-1)) return res;
+            try
+            {
+                BY_HANDLE_FILE_INFORMATION info;
+                if (!GetFileInformationByHandle(h, out info)) return res;
+                res.Valid = true;
+                res.VolumeSerial = info.VolumeSerialNumber;
+                res.FileIndex = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
+                res.LinkCount = info.NumberOfLinks;
+                res.FileSize = ((long)info.FileSizeHigh << 32) | info.FileSizeLow;
+                return res;
+            }
+            catch { return res; }
+            finally { CloseHandle(h); }
+        }
 
         public static string FinalPath(string path)
         {
-            IntPtr h = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);   // FILE_FLAG_BACKUP_SEMANTICS
+            IntPtr h = CreateFile(ToLongPath(path), 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);   // FILE_FLAG_BACKUP_SEMANTICS
             if (h == new IntPtr(-1)) return null;
             try
             {
@@ -112,6 +176,39 @@ namespace CleanPC.Pro
                 return s.StartsWith(@"\\?\") ? s.Substring(4) : s;
             }
             finally { CloseHandle(h); }
+        }
+
+        // ---- Loaded-module fallback for AccessDenied .dll/.pyd/.exe/.node files ----
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint desiredAccess, bool inherit, int pid);
+        [DllImport("psapi.dll", SetLastError = true)]
+        static extern bool EnumProcessModulesEx(IntPtr hProcess, [Out] IntPtr[] lphModule, uint cb, out uint lpcbNeeded, uint dwFilterFlag);
+        [DllImport("psapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetModuleFileNameEx(IntPtr hProcess, IntPtr hModule, StringBuilder lpBaseName, uint nSize);
+
+        /// <summary>Returns paths of modules loaded in the given PID (read-only; empty if protected/inaccessible).</summary>
+        public static System.Collections.Generic.List<string> LoadedModules(int pid)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            IntPtr h = OpenProcess(0x0400 | 0x0010, false, pid);   // PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+            if (h == IntPtr.Zero) return list;
+            try
+            {
+                var mods = new IntPtr[1024];
+                uint needed;
+                if (!EnumProcessModulesEx(h, mods, (uint)(mods.Length * IntPtr.Size), out needed, 0x03)) return list;   // LIST_MODULES_ALL
+                int count = (int)Math.Min(mods.Length, needed / (uint)IntPtr.Size);
+                var sb = new StringBuilder(1024);
+                for (int i = 0; i < count; i++)
+                {
+                    sb.Length = 0;
+                    if (GetModuleFileNameEx(h, mods[i], sb, (uint)sb.Capacity) > 0)
+                        list.Add(sb.ToString());
+                }
+            }
+            catch { }
+            finally { CloseHandle(h); }
+            return list;
         }
     }
 }

@@ -18,6 +18,8 @@ namespace CleanPC.Pro
         public string Note { get; set; }
         public string Drive { get; set; }
         public string Service { get; set; }
+        public bool CheckHardlinks { get; set; }
+        public long SharedHardlinkBytes { get; set; }
 
         long _size = -1;
         public long Size { get { return _size; } set { if (Set(ref _size, value)) { Raise("SizeText"); } } }
@@ -27,7 +29,20 @@ namespace CleanPC.Pro
         public bool IsChecked { get { return _checked; } set { Set(ref _checked, value); } }
 
         string _status = "";
-        public string Status { get { return _status; } set { Set(ref _status, value ?? ""); } }
+        public string Status { get { return _status; } set { Set(ref _status, value ?? ""); Raise("NoteOrStatus"); Raise("SummaryText"); } }
+
+        ItemExplanation _exp;
+        public ItemExplanation Explanation
+        {
+            get { return _exp; }
+            set { if (Set(ref _exp, value)) { Raise("SummaryText"); Raise("TooltipTitle"); Raise("TooltipWhat"); Raise("TooltipImpact"); Raise("TooltipRecommendation"); Raise("TooltipPaths"); } }
+        }
+        public string SummaryText { get { return !string.IsNullOrEmpty(Status) ? Status : (_exp != null && !string.IsNullOrEmpty(_exp.Summary) ? _exp.Summary : Note); } }
+        public string TooltipTitle { get { return _exp != null ? _exp.Title : Name; } }
+        public string TooltipWhat { get { return _exp != null ? _exp.WhatItDoes : (Note ?? ""); } }
+        public string TooltipImpact { get { return _exp != null ? _exp.ImpactIfDeleted : ""; } }
+        public string TooltipRecommendation { get { return _exp != null ? _exp.Recommendation : ""; } }
+        public string TooltipPaths { get { return _exp != null && !string.IsNullOrEmpty(_exp.PathPreview) ? _exp.PathPreview : PathsText; } }
 
         public Risk Risk
         {

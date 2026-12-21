@@ -20,12 +20,7 @@ namespace CleanPC.Pro.Ui
         {
             InitializeComponent();
             Title = AppInfo.Name + " " + AppInfo.InformationalVersion;
-            try
-            {
-                using (var ic = System.Drawing.Icon.ExtractAssociatedIcon(AppInfo.ExePath))
-                    Icon = Imaging.CreateBitmapSourceFromHIcon(ic.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            }
-            catch (Exception e) { Log.Error("window icon", e); }
+            UiIcon.Apply(this);
             _vm = new MainViewModel();
             DataContext = _vm;
             int tab;

@@ -70,9 +70,23 @@ namespace CleanPC.Pro
             {
                 if (ct.IsCancellationRequested) break;
                 n++; if (prog != null && (n % 5 == 0)) prog.Report("Comparing candidates " + n + "/" + total + " (" + Fmt.Size(kv.Key) + " each)");
+                // 1b) drop NTFS hardlinks pointing to the exact same inode (deleting one frees 0 bytes)
+                var unique = new List<string>();
+                var seenInodes = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var p in kv.Value)
+                {
+                    var li = Native.GetFileLinkInfo(p);
+                    if (li.Valid)
+                    {
+                        string ik = li.VolumeSerial.ToString("X8") + ":" + li.FileIndex.ToString("X16");
+                        if (!seenInodes.Add(ik)) continue;
+                    }
+                    unique.Add(p);
+                }
+                if (unique.Count < 2) continue;
                 // 2) partial hash
                 var byPart = new Dictionary<string, List<string>>();
-                foreach (var p in kv.Value)
+                foreach (var p in unique)
                 {
                     string h = HashPartial(p, kv.Key); if (h == null) continue;
                     List<string> l; if (!byPart.TryGetValue(h, out l)) byPart[h] = l = new List<string>();
