@@ -186,6 +186,7 @@ namespace CleanPC.Pro.Ui
         public RelayCommand DismCommand { get; private set; }
         public RelayCommand StorageSenseCommand { get; private set; }
         public RelayCommand CleanMgrCommand { get; private set; }
+        public RelayCommand LaunchToolCommand { get; private set; }
         public RelayCommand CopyCommand { get; private set; }
 
         public ReportViewModel(MainViewModel main) : base(main)
@@ -201,7 +202,28 @@ namespace CleanPC.Pro.Ui
             {
                 if (Dialogs.Confirm("Open Disk Cleanup", "This opens the classic Windows Disk Cleanup window for drive " + AppInfo.SystemDrive + ". Nothing is deleted until you tick items and press OK in that window.", "Open Disk Cleanup", "Cancel")) Maintenance.OpenCleanMgr(AppInfo.SystemDrive);
             });
+            LaunchToolCommand = new RelayCommand(p => LaunchWindowsTool(Convert.ToString(p)));
             CopyCommand = new RelayCommand(p => { try { Clipboard.SetText(Convert.ToString(p)); Status = "Copied."; } catch { } });
+        }
+
+        void LaunchWindowsTool(string spec)
+        {
+            if (string.IsNullOrWhiteSpace(spec)) return;
+            string file = spec.Trim();
+            string args = "";
+            int sp = file.IndexOf(' ');
+            if (sp > 0) { args = file.Substring(sp + 1).Trim(); file = file.Substring(0, sp).Trim(); }
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(file, args) { UseShellExecute = true };
+                System.Diagnostics.Process.Start(psi);
+                Status = "Opened " + spec + ".";
+            }
+            catch (Exception e)
+            {
+                Log.Error("launch tool " + spec, e);
+                Dialogs.Info("Could not open Windows tool", spec + "\n\n" + e.Message);
+            }
         }
 
         public void UpdateCount() { Raise("Title"); }

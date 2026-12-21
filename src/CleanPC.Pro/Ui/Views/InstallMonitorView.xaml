@@ -1,0 +1,291 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.InstallMonitorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource TextBrush}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="B2V"/>
+
+        <Style x:Key="SmallActionBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <Style x:Key="ModeBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource OptionalBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OptionalBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsUsnMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SafeBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ModeBadgeIcon" TargetType="Path">
+            <Setter Property="Width" Value="13"/>
+            <Setter Property="Height" Value="13"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Data" Value="{DynamicResource IconOptional}"/>
+            <Setter Property="Fill" Value="{DynamicResource OptionalBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsUsnMode}" Value="True">
+                    <Setter Property="Data" Value="{DynamicResource IconSafe}"/>
+                    <Setter Property="Fill" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ModeBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource OptionalBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsUsnMode}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header Bar -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Border DockPanel.Dock="Right" Style="{StaticResource ModeBadge}" ToolTip="{Binding ModeTooltip}" Margin="12,0,0,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource ModeBadgeIcon}"/>
+                    <TextBlock Text="{Binding ModeText}" Style="{StaticResource ModeBadgeText}"/>
+                </StackPanel>
+            </Border>
+            <Path DockPanel.Dock="Left" Data="{DynamicResource IconMonitor}" Fill="{DynamicResource AccentBrush}"
+                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <StackPanel>
+                <TextBlock Text="Install Monitor" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                <TextBlock Text="User-mode install tracker — zero kernel drivers. Uses NTFS USN Change Journal when elevated, or fast folder snapshot diff otherwise."
+                           Style="{StaticResource Dim}" FontSize="12"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Start Monitoring Controls -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+            <StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="Trace name:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                    <TextBox Width="190" Margin="0,0,12,6" VerticalContentAlignment="Center"
+                             Text="{Binding TraceName, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsNotWatching}"
+                             ToolTip="Friendly name for this install trace log"/>
+
+                    <TextBlock Text="Installer (optional):" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                    <TextBox Width="250" Margin="0,0,6,6" VerticalContentAlignment="Center"
+                             Text="{Binding InstallerPath, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding IsNotWatching}"
+                             ToolTip="Optional .exe or .msi installer to launch automatically when watching starts"/>
+                    <Button Content="Browse..." Style="{StaticResource SmallActionBtn}" Margin="0,0,6,6"
+                            Command="{Binding BrowseInstallerCommand}"/>
+                    <Button Content="Clear" Style="{StaticResource SmallActionBtn}" Margin="0,0,12,6"
+                            Command="{Binding ClearInstallerCommand}"/>
+                </WrapPanel>
+
+                <WrapPanel VerticalAlignment="Center" Margin="0,2,0,0">
+                    <Button Content="Start Watching" Style="{StaticResource Primary}" Margin="0,0,8,0"
+                            Command="{Binding StartWatchingCommand}"
+                            ToolTip="Captures a baseline (USN Journal or folder snapshot + registry) and optionally launches the selected installer"/>
+                    <Button Content="Stop &amp; Compute Diff" Margin="0,0,14,0"
+                            Command="{Binding StopAndDiffCommand}"
+                            ToolTip="Ends the watch session, computes added/modified files, folders, and registry keys, and saves the trace log"/>
+                    <CheckBox Content="Launch selected installer automatically" VerticalAlignment="Center"
+                              IsChecked="{Binding LaunchInstaller, Mode=TwoWay}"
+                              IsEnabled="{Binding IsNotWatching}"/>
+                </WrapPanel>
+
+                <Border Margin="0,8,0,0" Padding="10,6" CornerRadius="4" BorderThickness="1"
+                        Background="{DynamicResource ProtectedBgBrush}" BorderBrush="{DynamicResource ProtectedBrush}"
+                        Visibility="{Binding IsWatching, Converter={StaticResource B2V}}">
+                    <DockPanel>
+                        <Path DockPanel.Dock="Left" Data="{DynamicResource IconInfo}" Fill="{DynamicResource ProtectedBrush}"
+                              Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding WatchStatusText}" Foreground="{DynamicResource ProtectedBrush}" FontWeight="SemiBold"/>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Saved Traces (Left) + Trace Items (Right) -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="290" MinWidth="220" MaxWidth="440"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*" MinWidth="400"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Saved Traces Pane -->
+            <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding TracesHeader}" FontWeight="SemiBold" Margin="2,0,2,6"/>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="Open Trace Folder" Style="{StaticResource SmallActionBtn}"
+                                Command="{Binding OpenTraceFolderCommand}"
+                                ToolTip="Open the install-logs folder in File Explorer"/>
+                        <Button Content="Delete Trace Log" Style="{StaticResource SmallActionBtn}" Margin="0"
+                                Command="{Binding DeleteTraceCommand}"
+                                ToolTip="Delete the selected JSON trace log (does not uninstall the app)"/>
+                    </WrapPanel>
+                    <Grid>
+                        <ListBox ItemsSource="{Binding Traces}"
+                                 SelectedItem="{Binding SelectedTrace, Mode=TwoWay}"
+                                 BorderThickness="1"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 AutomationProperties.Name="Saved install traces">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="4,4">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DisplayDate}" FontSize="11"
+                                                       Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource Trim}"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding SummaryText}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextDimBrush}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{Binding Mode}" FontSize="11"
+                                                   Foreground="{DynamicResource ProtectedBrush}" Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No saved traces yet. Start watching an install to create your first log."
+                                   FontSize="12" TextAlignment="Center"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Dim}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTraces}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+
+            <!-- Trace Items Pane -->
+            <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="8">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="{Binding UninstallButtonText}"
+                                Style="{StaticResource SmallActionBtn}" Margin="8,0,0,0"
+                                Command="{Binding UninstallTickedCommand}"
+                                ToolTip="Sends ticked files/folders to the Recycle Bin and backs up registry keys to .reg before deleting"/>
+                        <WrapPanel VerticalAlignment="Center">
+                            <Button Content="Select All" Style="{StaticResource SmallActionBtn}"
+                                    Command="{Binding SelectAllCommand}"/>
+                            <Button Content="Select None" Style="{StaticResource SmallActionBtn}" Margin="0,0,10,0"
+                                    Command="{Binding SelectNoneCommand}"/>
+                            <TextBlock Text="{Binding SummaryText}" Style="{StaticResource Dim}" FontSize="12"
+                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </WrapPanel>
+                    </DockPanel>
+
+                    <Grid>
+                        <DataGrid x:Name="ItemsGrid"
+                                  ItemsSource="{Binding CurrentItems}"
+                                  RowStyle="{StaticResource ExplainedRowStyle}"
+                                  MouseDoubleClick="ItemsGrid_DoubleClick"
+                                  AutomationProperties.Name="Tracked install items">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Use" Width="46" CanUserSort="True" SortMemberPath="IsChecked">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"
+                                                      ToolTip="Tick to include this item in Uninstall Ticked Items"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="96" SortMemberPath="RiskText">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SafetyBadgePill}">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                                    <TextBlock Text="{Binding RiskText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Kind" Width="76" SortMemberPath="Kind">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Kind}" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Action" Width="80" SortMemberPath="Action">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Action}" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Path" Width="2*" MinWidth="220" SortMemberPath="Path">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Path}" FontFamily="Consolas" FontSize="11.5" Style="{StaticResource Trim}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Size" Width="86" SortMemberPath="SizeBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasCurrentItems}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding EmptyItemsHint}" Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="440"/>
+                        </Border>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

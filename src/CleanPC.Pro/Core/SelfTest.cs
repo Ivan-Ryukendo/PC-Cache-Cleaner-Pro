@@ -40,6 +40,11 @@ namespace CleanPC.Pro
             Section("SafetyClassifier rules (Phase 2)", () => SafetyClassifierTests());
             Section("GrowthAnalyzer & FolderSnapshotStore diff (Phase 2)", () => GrowthAndSnapshotTests(dir));
             Section("RelocateGuard, CopyDirectorySafe & Settings (Phase 2)", () => RelocatorTests(dir));
+            Section("BackupCenter .reg export/restore round-trip (Phase 3)", () => BackupCenterTests(dir));
+            Section("LeftoverGuard, EdgeWebView2 & Orphan scanner (Phase 3)", () => LeftoverAndBrowserTests(dir));
+            Section("SafeRegistryScanner parser & 4-rule checks (Phase 3)", () => SafeRegistryTests());
+            Section("UxTuner apply & restore round-trip (Phase 3)", () => UxTunerTests());
+            Section("InstallMonitor snapshot diff & noise filter (Phase 3)", () => InstallMonitorTests(dir));
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

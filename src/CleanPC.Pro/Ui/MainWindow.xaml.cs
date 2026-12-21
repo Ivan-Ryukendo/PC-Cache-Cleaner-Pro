@@ -42,6 +42,9 @@ namespace CleanPC.Pro.Ui
                 case "space":     return new SpaceHistoryView();
                 case "owners":    return new OwnersView();
                 case "startup":   return new StartupView();
+                case "apps":      return new AppsLeftoversView();
+                case "monitor":   return new InstallMonitorView();
+                case "registry":  return new RegistryView();
                 case "security":  return new SecurityView();
                 case "report":    return new ReportView();
                 case "profiles":  return new ProfilesView();

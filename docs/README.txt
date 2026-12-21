@@ -1,64 +1,52 @@
-PC Cache Cleaner Pro 1.4.0
+PC Cache Cleaner Pro 1.5.0
 ===========================
 
-One file: CleanPC-Pro.exe. Nothing to install (it uses the .NET Framework 4.8 that ships with
-Windows 10 and 11). Double-click it, accept the Administrator prompt, and it lists what it found.
+One file: CleanPC-Pro.exe. Nothing to install (uses .NET Framework 4.8, built into Windows 10/11).
+Double-click it, accept the Administrator prompt, and pick the module you want from the left sidebar.
 
 Development has consolidated into Pro. The earlier PowerShell Standard edition (v1.2.1) stays
 archived on GitHub Releases at https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner.
 
-WHAT IT DELETES
-  Only regenerable cache and temp data: browser/app caches, GPU shader caches, Windows temp and
-  update download caches, crash dumps, package-manager caches, AI agent / updater caches, VS Code
-  obsolete extensions, Scoop old versions, and stale developer build folders. Everything is shown
-  with its real size (hardlink-aware) and plain-English hover description - nothing is hidden -
-  and RISKY / REVIEW items start unticked.
-
-WHAT IT NEVER TOUCHES
-  Personal files, browser sessions/cookies/logins/history/bookmarks/passwords, installed programs
-  and their settings, saved games. Locked files are skipped, not forced. Junctions/symlinks are
-  never followed. Large files and duplicates are only ever sent to the Recycle Bin, and only the
-  ones YOU tick.
-
 SIDEBAR MODULES
-  Collapsible grouped left sidebar (Ctrl+B to collapse, Ctrl+K to filter, F6 to cycle focus):
-  Cleanup, Space growth, Large files, Duplicates, Dev projects, Dev cache relocator, Startup,
-  Space history, Security check, Report-only, Who is using space, Other profiles, and Settings.
-  You can hide unused modules in Settings.
+  Clean & Monitor:   Cleanup (+ Locked files), Space Growth, Space History, Who Is Using Space
+  Apps & Startup:    Startup Manager, Apps & Leftovers (+ UWP/MSIX, Browsers, Hunter Mode),
+                     Install Monitor (user-mode USN / Snapshot tracer, zero kernel drivers)
+  System & Safety:   Registry & Tweaks (4 safe rules, 18 UX tweaks, .reg Backup & Undo Center),
+                     Security Check, Report & Maintenance (+ Windows Tools Hub), Other Profiles
+  Tools & Settings:  Large Files, Duplicates, Dev Projects, Cache Relocator, Settings & History
 
-SPACE GROWTH ANALYZER
-  Live 24h / 7d / 30d recent-write scan plus automatic daily folder snapshots (snapshots.json)
-  to show what is refilling your drive, linked from the low-space and space-drop banners.
+Shortcuts: Ctrl+B collapse/expand sidebar, Ctrl+K filter sidebar, F6 cycle focus.
+You can hide any optional module in Settings.
 
-DEV CACHE RELOCATOR
-  Moves supported dev caches off C: onto another fixed drive (pnpm, npm, bun, uv, pip, go,
-  cargo/rustup, fnm, gradle, nuget, huggingface). Verifies copied file counts and bytes, saves
-  the previous setting for one-click Revert, and never auto-deletes the old copy on C:.
-
-LOCKED FILES (Cleanup view)
-  Files skipped because a program holds them are grouped per program using Windows Restart
-  Manager (including UnauthorizedAccessException / memory-mapped DLLs and hardlink notes).
-  Optional per-program "Close this program" asks politely first (5 s wait); forced end needs a
-  second confirmation. Never offered for system/critical processes or this program, never run
-  automatically or in bulk. After closing, press "Retry skipped items".
-
-SETTINGS & PORTABLE MODE
-  Theme (Light/Dark/System), font scaling (100/115/130%), row density, module visibility,
-  low-space warning threshold, daily snapshots, hardlink-aware sizing, portable mode
-  (portable.flag keeps settings/logs/history next to the EXE), export/import settings,
-  exclusions, schedule, and opt-in beta update checking.
+KEY SAFETY GUARANTEES
+  - Never touches personal files, browser logins/cookies/history/bookmarks/passwords, or saved games.
+  - Cleanup deletes regenerable cache/temp contents only (CleanGuard + hardlink-aware sizing).
+  - Large files, duplicates, app leftovers, and install-monitor files go to Recycle Bin only
+    (LeftoverGuard + CleanGuard.CheckUserFile).
+  - Registry hygiene uses ONLY 4 deterministic rules (Orphaned Uninstallers, Broken Run/Startup,
+    Invalid App Paths, Dead User-App Firewall Rules) and writes a UTF-16 LE .reg backup BEFORE
+    deleting anything. All items start unticked.
+  - EdgeCore / EdgeWebView / EdgeUpdate are locked as Protected whenever WebView2 or any EdgeUpdate
+    client exists. Edge\User Data appears only as unticked Review with a bookmark/login warning.
+  - Install Monitor runs purely in user mode (no kernel drivers): NTFS USN Change Journal when
+    elevated, fast folder snapshot diff otherwise, plus strict OS noise filtering.
+  - Hunter Mode is strictly read-only (Open Folder, Properties, Show in Uninstaller/Startup,
+    VirusTotal hash link - nothing uploaded or deleted).
+  - Locked files "Close this program" asks politely first (5 s wait); forced end needs a second
+    confirmation; never offered for system/critical processes or this app.
 
 COMMAND LINE (no window)
   CleanPC-Pro.exe --dryrun [--drives C,D | --all-drives]
   CleanPC-Pro.exe --auto --safe [--drives C]      deletes the pre-ticked safe items only
-  CleanPC-Pro.exe --selftest                      built-in tests in a throwaway folder
+  CleanPC-Pro.exe --selftest                      built-in tests in throwaway folders/keys
   CleanPC-Pro.exe --tab <index|slug>              open directly on a specific sidebar view
 
 FILES IT WRITES
   CleanPC-Pro-log.txt (next to the exe; previous run kept as .old)
-  %APPDATA%\CleanPC-Pro\ (or .\data\ in portable mode):
-    settings.json, history.json, cleanings.json, snapshots.json, relocations.json
+  %APPDATA%\CleanPC-Pro\ (or .\CleanPC-Pro-Data\ when portable.flag sits next to the exe):
+    settings.json, history.json, cleanings.json, snapshots.json, relocations.json,
+    backups.json, backups\*.reg, install-logs\*.json
 
 PRIVACY & UPDATES
-  No telemetry. The only network use is the "Check for updates..." button (always in the top
-  right header and in Settings), and only when you click it.
+  No telemetry. The only network use is the "Check for updates..." button (top right header and
+  Settings), and only when you click it.

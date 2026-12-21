@@ -1,0 +1,65 @@
+<Window x:Class="CleanPC.Pro.Ui.HunterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hunter Mode"
+        Width="88" Height="88"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        AllowDrop="True"
+        WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        ToolTip="Drag the crosshair onto any window to inspect it (or drop an .exe / .lnk here). Right-click or press Esc to close.">
+    <Window.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="Center on Screen" Click="Center_Click"/>
+            <Separator/>
+            <MenuItem Header="Close Hunter Mode (Esc)" Click="Close_Click"/>
+        </ContextMenu>
+    </Window.ContextMenu>
+    <Grid x:Name="TargetRoot" Background="Transparent"
+          MouseLeftButtonDown="Target_MouseLeftButtonDown"
+          MouseMove="Target_MouseMove"
+          MouseLeftButtonUp="Target_MouseLeftButtonUp"
+          Cursor="Hand">
+        <Ellipse Width="72" Height="72"
+                 Fill="{DynamicResource SurfaceBrush}"
+                 Stroke="{DynamicResource AccentBrush}"
+                 StrokeThickness="2.5"
+                 Opacity="0.94"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center">
+            <Ellipse.Effect>
+                <DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.45" Color="#000000"/>
+            </Ellipse.Effect>
+        </Ellipse>
+        <Path x:Name="CrosshairIcon"
+              Data="{DynamicResource IconHunter}"
+              Fill="{DynamicResource AccentBrush}"
+              Width="36" Height="36"
+              Stretch="Uniform"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              IsHitTestVisible="False"/>
+        <Border Width="20" Height="20" CornerRadius="10"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrushX}"
+                BorderThickness="1"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="0,4,4,0"
+                Cursor="Arrow"
+                ToolTip="Close Hunter Mode"
+                MouseLeftButtonDown="CloseBadge_MouseLeftButtonDown">
+            <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
+                  Fill="{DynamicResource TextBrush}"
+                  Width="9" Height="9" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+</Window>

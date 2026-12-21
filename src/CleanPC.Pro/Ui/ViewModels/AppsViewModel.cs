@@ -1,0 +1,696 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace CleanPC.Pro.Ui
+{
+    /// <summary>Apps &amp; Leftovers view model: Win32 programs, UWP/MSIX Appx packages, orphan scanner, browser/WebView2 detector, Hunter Mode.</summary>
+    public class AppsViewModel : TabViewModel
+    {
+        HunterWindow _hunter;
+
+        public ObservableCollection<InstalledApp> Apps { get; private set; } = new ObservableCollection<InstalledApp>();
+        public ObservableCollection<AppxPackageItem> AppxPackages { get; private set; } = new ObservableCollection<AppxPackageItem>();
+        public ObservableCollection<LeftoverItem> Leftovers { get; private set; } = new ObservableCollection<LeftoverItem>();
+
+        ICollectionView _appsView;
+        public ICollectionView FilteredApps { get { return _appsView; } }
+
+        ICollectionView _appxView;
+        public ICollectionView FilteredAppx { get { return _appxView; } }
+
+        string _appSearch = "";
+        public string AppSearch
+        {
+            get { return _appSearch; }
+            set { if (Set(ref _appSearch, value ?? "")) { if (_appsView != null) _appsView.Refresh(); Raise("AppsTabHeader"); } }
+        }
+
+        string _appxSearch = "";
+        public string AppxSearch
+        {
+            get { return _appxSearch; }
+            set { if (Set(ref _appxSearch, value ?? "")) { if (_appxView != null) _appxView.Refresh(); Raise("AppxTabHeader"); } }
+        }
+
+        InstalledApp _selectedApp;
+        public InstalledApp SelectedApp
+        {
+            get { return _selectedApp; }
+            set { if (Set(ref _selectedApp, value)) CommandManager.InvalidateRequerySuggested(); }
+        }
+
+        AppxPackageItem _selectedAppx;
+        public AppxPackageItem SelectedAppx
+        {
+            get { return _selectedAppx; }
+            set { if (Set(ref _selectedAppx, value)) { Raise("SelectedAppxCanModify"); Raise("SelectedAppxProtectionNote"); CommandManager.InvalidateRequerySuggested(); } }
+        }
+
+        public bool SelectedAppxCanModify { get { return SelectedAppx != null && !SelectedAppx.IsProtectedSystem; } }
+        public string SelectedAppxProtectionNote
+        {
+            get
+            {
+                if (SelectedAppx == null) return "";
+                return SelectedAppx.IsProtectedSystem ? ("Protected: " + SelectedAppx.Name + " cannot be removed or reset.") : "";
+            }
+        }
+
+        int _selectedSubTabIndex;
+        public int SelectedSubTabIndex
+        {
+            get { return _selectedSubTabIndex; }
+            set { Set(ref _selectedSubTabIndex, value); }
+        }
+
+        public int[] IdleDayChoices { get; private set; } = { 30, 60, 90, 180 };
+        int _minIdleDays = 30;
+        public int MinIdleDays
+        {
+            get { return _minIdleDays; }
+            set { Set(ref _minIdleDays, value); }
+        }
+
+        string _edgeStatusText = "Click 'Detect Browsers & WebView2' (or Scan) to check Edge/WebView2 runtime protection and browser leftovers.";
+        public string EdgeStatusText { get { return _edgeStatusText; } private set { Set(ref _edgeStatusText, value); } }
+
+        bool _edgeProtected;
+        public bool EdgeProtected { get { return _edgeProtected; } private set { Set(ref _edgeProtected, value); } }
+
+        string _summary = "Click Scan / Refresh to catalog installed desktop programs, Windows apps (UWP/MSIX), and browser/WebView2 status.";
+        public string Summary { get { return _summary; } private set { Set(ref _summary, value); } }
+
+        public bool HasApps { get { return Apps.Count > 0; } }
+        public bool HasAppx { get { return AppxPackages.Count > 0; } }
+        public bool HasLeftovers { get { return Leftovers.Count > 0; } }
+
+        public string AppsTabHeader { get { return "Installed Programs (" + Apps.Count + ")"; } }
+        public string AppxTabHeader { get { return "Windows Apps / UWP (" + AppxPackages.Count + ")"; } }
+        public string LeftoversTabHeader { get { return "Orphaned Leftovers & Browsers (" + Leftovers.Count + ")"; } }
+
+        public RelayCommand ScanAllCommand { get; private set; }
+        public RelayCommand HunterCommand { get; private set; }
+        public RelayCommand ExportHtmlCommand { get; private set; }
+        public RelayCommand ExportCsvCommand { get; private set; }
+
+        public RelayCommand UninstallSelectedCommand { get; private set; }
+        public RelayCommand BatchUninstallCommand { get; private set; }
+        public RelayCommand OpenAppFolderCommand { get; private set; }
+
+        public RelayCommand RemoveAppxCommand { get; private set; }
+        public RelayCommand ResetAppxCommand { get; private set; }
+        public RelayCommand OpenAppxFolderCommand { get; private set; }
+
+        public RelayCommand ScanOrphansCommand { get; private set; }
+        public RelayCommand DetectBrowsersCommand { get; private set; }
+        public RelayCommand RecycleSelectedLeftoversCommand { get; private set; }
+        public RelayCommand OpenLeftoverCommand { get; private set; }
+        public RelayCommand ShowActionCommand { get; private set; }
+
+        public AppsViewModel(MainViewModel main) : base(main)
+        {
+            _appsView = CollectionViewSource.GetDefaultView(Apps);
+            _appsView.Filter = FilterAppItem;
+            _appxView = CollectionViewSource.GetDefaultView(AppxPackages);
+            _appxView.Filter = FilterAppxItem;
+
+            ScanAllCommand = new RelayCommand(() => { var t = ScanAllAsync(); }, () => IsIdle);
+            HunterCommand = new RelayCommand(LaunchHunter);
+            ExportHtmlCommand = new RelayCommand(ExportHtml, () => IsIdle && (Apps.Count > 0 || AppxPackages.Count > 0));
+            ExportCsvCommand = new RelayCommand(ExportCsv, () => IsIdle && (Apps.Count > 0 || AppxPackages.Count > 0));
+
+            UninstallSelectedCommand = new RelayCommand(p =>
+            {
+                var app = (p as InstalledApp) ?? SelectedApp;
+                if (app != null) { var t = UninstallSingleAsync(app); }
+            }, p => IsIdle && (((p as InstalledApp) ?? SelectedApp) != null) && !(((p as InstalledApp) ?? SelectedApp).IsSystemComponent));
+
+            BatchUninstallCommand = new RelayCommand(() => { var t = BatchUninstallAsync(); }, () => IsIdle && Apps.Any(a => a.IsSelected && !a.IsSystemComponent));
+            OpenAppFolderCommand = new RelayCommand(p =>
+            {
+                var app = p as InstalledApp;
+                if (app != null && !string.IsNullOrEmpty(app.InstallLocation)) Dialogs.Reveal(app.InstallLocation);
+            });
+
+            RemoveAppxCommand = new RelayCommand(p =>
+            {
+                var pkg = (p as AppxPackageItem) ?? SelectedAppx;
+                if (pkg != null) { var t = RemoveAppxAsync(pkg); }
+            }, p => IsIdle && (((p as AppxPackageItem) ?? SelectedAppx) != null) && !(((p as AppxPackageItem) ?? SelectedAppx).IsProtectedSystem));
+
+            ResetAppxCommand = new RelayCommand(p =>
+            {
+                var pkg = (p as AppxPackageItem) ?? SelectedAppx;
+                if (pkg != null) { var t = ResetAppxAsync(pkg); }
+            }, p => IsIdle && (((p as AppxPackageItem) ?? SelectedAppx) != null) && !(((p as AppxPackageItem) ?? SelectedAppx).IsProtectedSystem));
+
+            OpenAppxFolderCommand = new RelayCommand(p =>
+            {
+                var pkg = p as AppxPackageItem;
+                if (pkg != null && !string.IsNullOrEmpty(pkg.InstallLocation)) Dialogs.Reveal(pkg.InstallLocation);
+            });
+
+            ScanOrphansCommand = new RelayCommand(() => { var t = ScanOrphansAsync(); }, () => IsIdle);
+            DetectBrowsersCommand = new RelayCommand(() => { var t = DetectBrowsersAsync(); }, () => IsIdle);
+            RecycleSelectedLeftoversCommand = new RelayCommand(() => { var t = CleanCheckedLeftoversAsync(); }, () => IsIdle && Leftovers.Any(l => l.IsChecked && l.CanClean));
+            OpenLeftoverCommand = new RelayCommand(OpenLeftoverItem);
+            ShowActionCommand = new RelayCommand(p =>
+            {
+                var item = p as LeftoverItem;
+                if (item != null && !string.IsNullOrEmpty(item.ActionCommand))
+                    Dialogs.Info(item.Name + " — Official Removal", item.Reason + "\n\n" + item.ActionCommand);
+            });
+        }
+
+        bool FilterAppItem(object obj)
+        {
+            var a = obj as InstalledApp;
+            if (a == null) return false;
+            string q = (AppSearch ?? "").Trim().ToLowerInvariant();
+            if (q.Length == 0) return true;
+            return (a.Name ?? "").ToLowerInvariant().Contains(q) ||
+                   (a.Publisher ?? "").ToLowerInvariant().Contains(q) ||
+                   (a.InstallLocation ?? "").ToLowerInvariant().Contains(q);
+        }
+
+        bool FilterAppxItem(object obj)
+        {
+            var p = obj as AppxPackageItem;
+            if (p == null) return false;
+            string q = (AppxSearch ?? "").Trim().ToLowerInvariant();
+            if (q.Length == 0) return true;
+            return (p.Name ?? "").ToLowerInvariant().Contains(q) ||
+                   (p.PackageFullName ?? "").ToLowerInvariant().Contains(q) ||
+                   (p.Publisher ?? "").ToLowerInvariant().Contains(q);
+        }
+
+        void NotifyCounts()
+        {
+            Raise("HasApps");
+            Raise("HasAppx");
+            Raise("HasLeftovers");
+            Raise("AppsTabHeader");
+            Raise("AppxTabHeader");
+            Raise("LeftoversTabHeader");
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        public Task ScanAllAsync()
+        {
+            return RunAsync("Cataloging installed apps, Windows apps, and browser runtimes...", async (ct, prog) =>
+            {
+                prog.Report("Scanning desktop programs (HKLM64/HKLM32/HKCU)...");
+                var apps = await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+
+                prog.Report("Scanning Windows Apps (UWP/MSIX)...");
+                var appx = await Task.Run(() => InstalledAppCatalog.ScanAppxPackages(ct), ct);
+
+                prog.Report("Checking Edge/WebView2 protection & browser leftovers...");
+                var eval = await Task.Run(() => BrowserLeftoverDetector.GetCurrentEdgeEvaluation(), ct);
+                var browsers = await Task.Run(() => BrowserLeftoverDetector.DetectAll(), ct);
+
+                Apps.Clear();
+                foreach (var a in apps) Apps.Add(a);
+
+                AppxPackages.Clear();
+                foreach (var p in appx) AppxPackages.Add(p);
+
+                // Keep previously found orphan folder rows if any, refresh browser/Edge rows
+                var existingOrphans = Leftovers.Where(l => l.Kind != "BrowserData" && l.Kind != "Copilot").ToList();
+                Leftovers.Clear();
+                foreach (var b in browsers) Leftovers.Add(b);
+                foreach (var o in existingOrphans) Leftovers.Add(o);
+
+                EdgeProtected = eval.EdgeSharedRuntimeProtected;
+                EdgeStatusText = eval.SharedRuntimeStatus;
+                Summary = apps.Count + " desktop program(s), " + appx.Count + " Windows app(s), " + browsers.Count + " browser/runtime item(s) checked.";
+                Status = Summary;
+                NotifyCounts();
+            });
+        }
+
+        async Task UninstallSingleAsync(InstalledApp app)
+        {
+            if (app == null) return;
+            if (app.IsSystemComponent)
+            {
+                Dialogs.Info("Protected Component", "'" + app.Name + "' is protected and cannot be uninstalled from here.");
+                return;
+            }
+            string warn = app.IsRunning ? "\n\nNOTE: This application appears to be RUNNING. Please close it before continuing." : "";
+            if (!Dialogs.Confirm(
+                "Uninstall Program",
+                "Run the official uninstaller for:\n\n" + app.Name + (string.IsNullOrEmpty(app.Version) ? "" : " (" + app.Version + ")") + warn +
+                "\n\nAfter it finishes, CleanPC Pro will scan for leftovers and let you review them before recycling.",
+                "Run Uninstaller",
+                "Cancel"))
+                return;
+
+            await RunAsync("Uninstalling " + app.Name + "...", async (ct, prog) =>
+            {
+                var anchor = AppUninstaller.CaptureAnchor(app);
+                string uninstStatus = "";
+                bool ok = await Task.Run(() => AppUninstaller.RunUninstall(app, out uninstStatus), ct);
+                prog.Report("Refreshing installed catalog...");
+                var remaining = await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                Apps.Clear();
+                foreach (var r in remaining) Apps.Add(r);
+                NotifyCounts();
+
+                if (!ok)
+                {
+                    Status = app.Name + ": " + uninstStatus;
+                    Dialogs.Info("Uninstall Result", app.Name + "\n\n" + uninstStatus);
+                    return;
+                }
+
+                prog.Report("Scanning for leftover files and registry keys...");
+                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(new[] { anchor }, remaining, ct), ct);
+                Summary = app.Name + ": " + uninstStatus + " Found " + found.Count + " leftover item(s) to review.";
+                Status = Summary;
+
+                if (found.Count > 0)
+                    ShowReviewLeftoversDialog(found, "Post-Uninstall Leftovers — " + app.Name);
+                else
+                    Dialogs.Info("Uninstall Complete", app.Name + " was uninstalled and no leftover folders or registry keys were detected.");
+            });
+        }
+
+        async Task BatchUninstallAsync()
+        {
+            var queue = Apps.Where(a => a.IsSelected && !a.IsSystemComponent).ToList();
+            if (queue.Count == 0) return;
+
+            string listText = string.Join("\n", queue.Select(a => "  • " + a.Name + (a.IsRunning ? " [Running]" : "")));
+            if (!Dialogs.Confirm(
+                "Batch Uninstall (" + queue.Count + " apps)",
+                "Run the official uninstaller sequentially for these programs?\n\n" + listText +
+                "\n\nAfter ALL uninstallers finish, CleanPC Pro will run ONE combined leftover review dialog. Nothing is silently deleted.",
+                "Start Batch Uninstall",
+                "Cancel"))
+                return;
+
+            await RunAsync("Starting batch uninstall...", async (ct, prog) =>
+            {
+                var anchors = queue.Select(AppUninstaller.CaptureAnchor).ToList();
+                var reportLines = new List<string>();
+
+                for (int i = 0; i < queue.Count; i++)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    var app = queue[i];
+                    prog.Report("Uninstalling (" + (i + 1) + "/" + queue.Count + "): " + app.Name + "...");
+                    string st = "";
+                    bool ok = await Task.Run(() => AppUninstaller.RunUninstall(app, out st), ct);
+                    reportLines.Add((ok ? "OK: " : "Skipped/Error: ") + app.Name + " — " + st);
+                }
+
+                prog.Report("Refreshing installed catalog...");
+                var remaining = await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                Apps.Clear();
+                foreach (var r in remaining) Apps.Add(r);
+                NotifyCounts();
+
+                prog.Report("Scanning combined post-uninstall leftovers...");
+                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(anchors, remaining, ct), ct);
+                Summary = "Batch finished (" + queue.Count + " app(s)). Found " + found.Count + " combined leftover item(s) to review.";
+                Status = Summary;
+
+                if (found.Count > 0)
+                    ShowReviewLeftoversDialog(found, "Combined Post-Uninstall Leftovers (" + queue.Count + " apps)");
+                else
+                    Dialogs.Info("Batch Uninstall Complete", string.Join("\n", reportLines) + "\n\nNo leftover folders or registry keys detected.");
+            });
+        }
+
+        async Task RemoveAppxAsync(AppxPackageItem pkg)
+        {
+            if (pkg == null) return;
+            if (pkg.IsProtectedSystem)
+            {
+                Dialogs.Info("Protected Windows App", "'" + pkg.Name + "' is a protected system/framework package and cannot be removed.");
+                return;
+            }
+            if (!Dialogs.Confirm(
+                "Remove Windows App",
+                "Remove this Windows App (UWP/MSIX) for the current user?\n\n" + pkg.Name + "\n" + pkg.PackageFullName,
+                "Remove App",
+                "Cancel"))
+                return;
+
+            await RunAsync("Removing " + pkg.Name + "...", async (ct, prog) =>
+            {
+                string err = "";
+                bool ok = await Task.Run(() => AppUninstaller.RemoveAppx(pkg, out err), ct);
+                if (ok)
+                {
+                    AppxPackages.Remove(pkg);
+                    NotifyCounts();
+                    Status = "Removed Windows app: " + pkg.Name;
+                }
+                else
+                {
+                    Status = "Failed to remove " + pkg.Name + ": " + err;
+                    Dialogs.Info("Remove Failed", "Could not remove '" + pkg.Name + "':\n\n" + err);
+                }
+            });
+        }
+
+        async Task ResetAppxAsync(AppxPackageItem pkg)
+        {
+            if (pkg == null) return;
+            if (pkg.IsProtectedSystem)
+            {
+                Dialogs.Info("Protected Windows App", "'" + pkg.Name + "' is a protected system/framework package and cannot be reset.");
+                return;
+            }
+            if (!Dialogs.Confirm(
+                "Reset Windows App",
+                "Reset this Windows App to factory defaults (clears its local app data)?\n\n" + pkg.Name + "\n" + pkg.PackageFullName,
+                "Reset App",
+                "Cancel"))
+                return;
+
+            await RunAsync("Resetting " + pkg.Name + "...", async (ct, prog) =>
+            {
+                string err = "";
+                bool ok = await Task.Run(() => AppUninstaller.ResetAppx(pkg, out err), ct);
+                if (ok)
+                {
+                    Status = "Reset Windows app: " + pkg.Name;
+                    Dialogs.Info("Reset Complete", "'" + pkg.Name + "' has been reset.");
+                }
+                else
+                {
+                    Status = "Failed to reset " + pkg.Name + ": " + err;
+                    Dialogs.Info("Reset Failed", "Could not reset '" + pkg.Name + "':\n\n" + err);
+                }
+            });
+        }
+
+        public Task ScanOrphansAsync()
+        {
+            int idleDays = MinIdleDays;
+            return RunAsync("Scanning orphaned AppData & ProgramData folders (" + idleDays + "+ days idle)...", async (ct, prog) =>
+            {
+                var appsSnap = Apps.ToList();
+                var appxSnap = AppxPackages.ToList();
+
+                if (appsSnap.Count == 0)
+                {
+                    prog.Report("Building installed app catalog for matching...");
+                    appsSnap = await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                    Apps.Clear();
+                    foreach (var a in appsSnap) Apps.Add(a);
+                }
+                if (appxSnap.Count == 0)
+                {
+                    prog.Report("Building Windows Apps catalog for matching...");
+                    appxSnap = await Task.Run(() => InstalledAppCatalog.ScanAppxPackages(ct), ct);
+                    AppxPackages.Clear();
+                    foreach (var p in appxSnap) AppxPackages.Add(p);
+                }
+
+                prog.Report("Collecting known apps, processes, services, and Start Menu shortcuts...");
+                var knownTokens = await Task.Run(() => InstalledAppCatalog.GetKnownInstalledTokens(appsSnap, appxSnap), ct);
+
+                prog.Report("Scanning AppData\\Local, AppData\\Roaming, and ProgramData...");
+                var orphans = await Task.Run(() => OrphanLeftoverScanner.ScanOrphanedAppData(knownTokens, idleDays, ct), ct);
+
+                prog.Report("Checking Edge/WebView2 and browser leftovers...");
+                var eval = await Task.Run(() => BrowserLeftoverDetector.GetCurrentEdgeEvaluation(), ct);
+                var browsers = await Task.Run(() => BrowserLeftoverDetector.DetectAll(), ct);
+
+                Leftovers.Clear();
+                foreach (var b in browsers) Leftovers.Add(b);
+                foreach (var o in orphans) Leftovers.Add(o);
+
+                EdgeProtected = eval.EdgeSharedRuntimeProtected;
+                EdgeStatusText = eval.SharedRuntimeStatus;
+                SelectedSubTabIndex = 2;
+                Summary = "Found " + orphans.Count + " orphaned folder(s) (" + idleDays + "+ days idle) and " + browsers.Count + " browser/runtime item(s). Nothing is auto-checked.";
+                Status = Summary;
+                NotifyCounts();
+            });
+        }
+
+        public Task DetectBrowsersAsync()
+        {
+            return RunAsync("Checking Edge/WebView2 runtime protection and browser leftovers...", async (ct, prog) =>
+            {
+                var eval = await Task.Run(() => BrowserLeftoverDetector.GetCurrentEdgeEvaluation(), ct);
+                var browsers = await Task.Run(() => BrowserLeftoverDetector.DetectAll(), ct);
+
+                var existingOrphans = Leftovers.Where(l => l.Kind != "BrowserData" && l.Kind != "Copilot").ToList();
+                Leftovers.Clear();
+                foreach (var b in browsers) Leftovers.Add(b);
+                foreach (var o in existingOrphans) Leftovers.Add(o);
+
+                EdgeProtected = eval.EdgeSharedRuntimeProtected;
+                EdgeStatusText = eval.SharedRuntimeStatus;
+                SelectedSubTabIndex = 2;
+                Summary = "Detected " + browsers.Count + " browser/WebView2 item(s).";
+                Status = Summary;
+                NotifyCounts();
+            });
+        }
+
+        async Task CleanCheckedLeftoversAsync()
+        {
+            var checkedItems = Leftovers.Where(l => l.IsChecked && l.CanClean && !string.Equals(l.RiskText, "Protected", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (checkedItems.Count == 0) return;
+
+            int fsCount = checkedItems.Count(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
+            int regCount = checkedItems.Count(i => string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
+            bool hasBrowserData = checkedItems.Any(i => string.Equals(i.Kind, "BrowserData", StringComparison.OrdinalIgnoreCase));
+
+            var msg = "Clean " + checkedItems.Count + " checked leftover item(s)?\n\n";
+            if (fsCount > 0) msg += "• " + fsCount + " folder/file item(s) -> moved to Recycle Bin ONLY.\n";
+            if (regCount > 0) msg += "• " + regCount + " registry key(s) -> backed up to Backup Center first.\n";
+            if (hasBrowserData) msg += "\nWARNING: Browser profile data is selected! Recycling it may remove Bookmarks, Logins, Cookies, or History.";
+
+            if (!Dialogs.Confirm("Clean Selected Leftovers", msg, "Recycle / Clean Selected", "Cancel"))
+                return;
+
+            await RunAsync("Cleaning selected leftovers safely...", async (ct, prog) =>
+            {
+                int recycled = 0, deletedReg = 0;
+                BackupEntry regBackup = null;
+                List<string> errors = null;
+                await Task.Run(() => AppUninstaller.CleanLeftovers(checkedItems, out recycled, out deletedReg, out regBackup, out errors), ct);
+
+                var errList = errors ?? new List<string>();
+                foreach (var item in checkedItems)
+                {
+                    bool failed = errList.Any(e =>
+                        e.StartsWith(item.Path + ":", StringComparison.OrdinalIgnoreCase) ||
+                        e.StartsWith("Registry backup failed", StringComparison.OrdinalIgnoreCase) && string.Equals(item.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
+                    if (!failed)
+                        Leftovers.Remove(item);
+                }
+                NotifyCounts();
+
+                string summary = "Recycled " + recycled + " folder/file item(s)" +
+                    (deletedReg > 0 ? ", deleted " + deletedReg + " registry key(s) (backup ID: " + (regBackup != null ? regBackup.Id : "saved") + ")" : "") +
+                    ".";
+                if (errors != null && errors.Count > 0)
+                    summary += " " + errors.Count + " item(s) skipped/blocked.";
+
+                Status = summary;
+                Summary = summary;
+                if (errors != null && errors.Count > 0)
+                    Dialogs.Info("Cleanup Result", summary + "\n\nDetails:\n" + string.Join("\n", errors.Take(12)));
+            });
+        }
+
+        void OpenLeftoverItem(object param)
+        {
+            var item = param as LeftoverItem;
+            if (item == null || string.IsNullOrEmpty(item.Path)) return;
+            if (string.Equals(item.Kind, "Registry", StringComparison.OrdinalIgnoreCase))
+            {
+                try { Clipboard.SetText(item.Path); } catch { }
+                Status = "Copied registry path to clipboard: " + item.Path;
+            }
+            else if (string.Equals(item.Kind, "Copilot", StringComparison.OrdinalIgnoreCase))
+            {
+                Dialogs.OpenUrl("ms-settings:appsfeatures");
+            }
+            else
+            {
+                Dialogs.Reveal(item.Path);
+            }
+        }
+
+        void LaunchHunter()
+        {
+            if (_hunter != null)
+            {
+                try
+                {
+                    if (_hunter.IsLoaded)
+                    {
+                        _hunter.Activate();
+                        return;
+                    }
+                }
+                catch { }
+            }
+
+            _hunter = new HunterWindow(
+                name =>
+                {
+                    Main.Navigate("apps");
+                    SelectedSubTabIndex = 0;
+                    AppSearch = name ?? "";
+                    if (Apps.Count == 0 && IsIdle) { var t = ScanAllAsync(); }
+                },
+                name =>
+                {
+                    Main.Navigate("startup");
+                });
+            _hunter.Closed += (s, e) => _hunter = null;
+            _hunter.Show();
+        }
+
+        void ExportHtml()
+        {
+            using (var dlg = new System.Windows.Forms.SaveFileDialog
+            {
+                Title = "Export Installed Programs Catalog (HTML)",
+                Filter = "HTML file (*.html)|*.html",
+                FileName = "Installed-Programs-" + DateTime.Now.ToString("yyyy-MM-dd") + ".html"
+            })
+            {
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                InstalledAppCatalog.ExportCatalogHtml(dlg.FileName, Apps.ToList(), AppxPackages.ToList());
+                Status = "Exported HTML catalog: " + dlg.FileName;
+                Dialogs.Reveal(dlg.FileName);
+            }
+        }
+
+        void ExportCsv()
+        {
+            using (var dlg = new System.Windows.Forms.SaveFileDialog
+            {
+                Title = "Export Installed Programs Catalog (CSV)",
+                Filter = "CSV file (*.csv)|*.csv",
+                FileName = "Installed-Programs-" + DateTime.Now.ToString("yyyy-MM-dd") + ".csv"
+            })
+            {
+                if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                InstalledAppCatalog.ExportCatalogCsv(dlg.FileName, Apps.ToList(), AppxPackages.ToList());
+                Status = "Exported CSV catalog: " + dlg.FileName;
+                Dialogs.Reveal(dlg.FileName);
+            }
+        }
+
+        void ShowReviewLeftoversDialog(IList<LeftoverItem> items, string title)
+        {
+            var w = new Window
+            {
+                Title = title,
+                Width = 860,
+                Height = 520,
+                MinWidth = 520,
+                MinHeight = 320,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false
+            };
+            if (Application.Current != null && Application.Current.MainWindow != null && Application.Current.MainWindow.IsVisible)
+                w.Owner = Application.Current.MainWindow;
+            UiIcon.Apply(w);
+            w.SetResourceReference(Control.BackgroundProperty, "BgBrush");
+            w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+
+            var g = new Grid { Margin = new Thickness(14) };
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var header = Dialogs.Text(
+                "Review leftover items below. Nothing is ticked automatically.\n" +
+                "Folders/files move to the Recycle Bin ONLY. Registry keys are backed up to Backup Center first before deletion.");
+            g.Children.Add(header);
+
+            var lb = new DataGrid
+            {
+                ItemsSource = items,
+                AutoGenerateColumns = false,
+                CanUserAddRows = false,
+                CanUserDeleteRows = false,
+                IsReadOnly = false,
+                SelectionMode = DataGridSelectionMode.Single
+            };
+
+            var chkCol = new DataGridCheckBoxColumn
+            {
+                Header = "Clean",
+                Binding = new Binding("IsChecked") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+                Width = 58
+            };
+            lb.Columns.Add(chkCol);
+            lb.Columns.Add(new DataGridTextColumn { Header = "Kind", Binding = new Binding("Kind"), IsReadOnly = true, Width = 80 });
+            lb.Columns.Add(new DataGridTextColumn { Header = "Confidence", Binding = new Binding("Confidence"), IsReadOnly = true, Width = 90 });
+            lb.Columns.Add(new DataGridTextColumn { Header = "Size", Binding = new Binding("SizeText"), IsReadOnly = true, Width = 82 });
+            lb.Columns.Add(new DataGridTextColumn { Header = "Path / Registry Key", Binding = new Binding("Path"), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+            lb.Columns.Add(new DataGridTextColumn { Header = "Reason", Binding = new Binding("Reason"), IsReadOnly = true, Width = 240 });
+
+            Grid.SetRow(lb, 1);
+            g.Children.Add(lb);
+
+            bool proceed = false;
+            var btnBar = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var leftBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            var selectHighBtn = new Button { Content = "Tick High Confidence", Margin = new Thickness(0, 0, 8, 0) };
+            selectHighBtn.Click += (s, e) => { foreach (var i in items) if (i.CanClean && i.Confidence == "High") i.IsChecked = true; };
+            var clearBtn = new Button { Content = "Clear All" };
+            clearBtn.Click += (s, e) => { foreach (var i in items) i.IsChecked = false; };
+            leftBtns.Children.Add(selectHighBtn);
+            leftBtns.Children.Add(clearBtn);
+            DockPanel.SetDock(leftBtns, Dock.Left);
+            btnBar.Children.Add(leftBtns);
+
+            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cleanBtn = new Button { Content = "Clean Checked Leftovers", Margin = new Thickness(0, 0, 8, 0) };
+            cleanBtn.SetResourceReference(FrameworkElement.StyleProperty, "Primary");
+            cleanBtn.Click += (s, e) => { proceed = true; w.DialogResult = true; };
+            var skipBtn = new Button { Content = "Skip All", IsCancel = true, Margin = new Thickness(0) };
+            skipBtn.Click += (s, e) => { w.DialogResult = false; };
+            rightBtns.Children.Add(cleanBtn);
+            rightBtns.Children.Add(skipBtn);
+            btnBar.Children.Add(rightBtns);
+
+            Grid.SetRow(btnBar, 2);
+            g.Children.Add(btnBar);
+
+            w.Content = g;
+            w.ShowDialog();
+
+            if (!proceed) return;
+            var chosen = items.Where(i => i.IsChecked && i.CanClean).ToList();
+            if (chosen.Count == 0) return;
+
+            int recycled, deletedReg;
+            BackupEntry regBackup;
+            List<string> errors;
+            AppUninstaller.CleanLeftovers(chosen, out recycled, out deletedReg, out regBackup, out errors);
+
+            string res = "Recycled " + recycled + " folder/file item(s)" +
+                (deletedReg > 0 ? ", deleted " + deletedReg + " registry key(s) (backup ID: " + (regBackup != null ? regBackup.Id : "saved") + ")" : "") +
+                ".";
+            if (errors != null && errors.Count > 0)
+                res += "\n\nSkipped/blocked (" + errors.Count + "):\n" + string.Join("\n", errors.Take(10));
+            Dialogs.Info("Leftover Cleanup Complete", res);
+        }
+    }
+}

@@ -25,6 +25,16 @@
                         <Button Content="Open Storage Sense settings..." Command="{Binding StorageSenseCommand}" Margin="0,0,8,6"/>
                         <Button Content="Open Disk Cleanup (cleanmgr)..." Command="{Binding CleanMgrCommand}" Margin="0,0,8,6"/>
                     </WrapPanel>
+                    <TextBlock Text="Windows Tools Hub (built-in Microsoft utilities — read-only launchers)" FontWeight="SemiBold" Margin="0,6,0,4"/>
+                    <WrapPanel Margin="0,0,0,4">
+                        <Button Content="System Restore" Command="{Binding LaunchToolCommand}" CommandParameter="rstrui.exe" Margin="0,0,8,6" ToolTip="rstrui.exe"/>
+                        <Button Content="Resource Monitor" Command="{Binding LaunchToolCommand}" CommandParameter="perfmon.exe /res" Margin="0,0,8,6" ToolTip="perfmon.exe /res"/>
+                        <Button Content="Task Manager" Command="{Binding LaunchToolCommand}" CommandParameter="taskmgr.exe" Margin="0,0,8,6" ToolTip="taskmgr.exe"/>
+                        <Button Content="Services" Command="{Binding LaunchToolCommand}" CommandParameter="services.msc" Margin="0,0,8,6" ToolTip="services.msc"/>
+                        <Button Content="Disk Management" Command="{Binding LaunchToolCommand}" CommandParameter="diskmgmt.msc" Margin="0,0,8,6" ToolTip="diskmgmt.msc"/>
+                        <Button Content="Event Viewer" Command="{Binding LaunchToolCommand}" CommandParameter="eventvwr.msc" Margin="0,0,8,6" ToolTip="eventvwr.msc"/>
+                        <Button Content="System Information" Command="{Binding LaunchToolCommand}" CommandParameter="msinfo32.exe" Margin="0,0,8,6" ToolTip="msinfo32.exe"/>
+                    </WrapPanel>
                     <TextBlock Text="Shadow storage cap - command shown for you to run yourself in an admin console (this tool never runs it):" Style="{StaticResource Dim}" Margin="0,4,0,4"/>
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>

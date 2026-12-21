@@ -78,6 +78,9 @@ namespace CleanPC.Pro.Ui
         public DevProjectsViewModel Dev { get; private set; }
         public RelocatorViewModel Relocator { get; private set; }
         public StartupViewModel Startup { get; private set; }
+        public AppsViewModel Apps { get; private set; }
+        public InstallMonitorViewModel Monitor { get; private set; }
+        public RegistryViewModel Registry { get; private set; }
         public SpaceViewModel Space { get; private set; }
         public SecurityViewModel Security { get; private set; }
         public ReportViewModel Report { get; private set; }
@@ -174,6 +177,9 @@ namespace CleanPC.Pro.Ui
             Dev = new DevProjectsViewModel(this);
             Relocator = new RelocatorViewModel(this);
             Startup = new StartupViewModel(this);
+            Apps = new AppsViewModel(this);
+            Monitor = new InstallMonitorViewModel(this);
+            Registry = new RegistryViewModel(this);
             Space = new SpaceViewModel(this);
             Security = new SecurityViewModel(this);
             Report = new ReportViewModel(this);
@@ -182,7 +188,7 @@ namespace CleanPC.Pro.Ui
             Locks = new LockedViewModel(this);
             Owners = new OwnersViewModel(this);
 
-            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Space, Security, Report, Profiles, Settings, Locks, Owners });
+            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, Security, Report, Profiles, Settings, Locks, Owners });
             InitNavigation();
 
             _sidebarCollapsed = CleanPC.Pro.Settings.Current.SidebarCollapsed;
@@ -214,7 +220,10 @@ namespace CleanPC.Pro.Ui
                 new NavItem { Id = "owners",    LegacyIndex = 9,  Group = "Clean & Monitor",   Title = "Who Is Using Space",   Description = "Running programs & likely AppData usage",                IconKey = "IconOwners",     ShowDriveBar = false, CanHide = true,  ViewModel = Owners,    IsBusyFn = () => Owners.IsBusy },
 
                 new NavItem { Id = "startup",   LegacyIndex = 4,  Group = "Apps & Startup",    Title = "Startup Manager",      Description = "Reversible Run keys, startup folders & tasks",           IconKey = "IconStartup",    ShowDriveBar = false, CanHide = true,  ViewModel = Startup,   IsBusyFn = () => Startup.IsBusy },
+                new NavItem { Id = "apps",      LegacyIndex = 13, Group = "Apps & Startup",    Title = "Apps & Leftovers",     Description = "Uninstaller, UWP/MSIX, browser checks & Hunter Mode",    IconKey = "IconApps",       ShowDriveBar = false, CanHide = true,  ViewModel = Apps,      IsBusyFn = () => Apps.IsBusy },
+                new NavItem { Id = "monitor",   LegacyIndex = 14, Group = "Apps & Startup",    Title = "Install Monitor",      Description = "User-mode USN / snapshot install tracer & undo",         IconKey = "IconMonitor",    ShowDriveBar = false, CanHide = true,  ViewModel = Monitor,   IsBusyFn = () => Monitor.IsBusy },
 
+                new NavItem { Id = "registry",  LegacyIndex = 15, Group = "System & Safety",   Title = "Registry & Tweaks",    Description = "4 safe registry rules, UX tweaks & .reg backup center",  IconKey = "IconRegistry",   ShowDriveBar = false, CanHide = true,  ViewModel = Registry,  IsBusyFn = () => Registry.IsBusy },
                 new NavItem { Id = "security",  LegacyIndex = 6,  Group = "System & Safety",   Title = "Security Check",       Description = "Read-only heuristics, VirusTotal hash link & extensions",IconKey = "IconSecurity",   ShowDriveBar = false, CanHide = true,  ViewModel = Security,  IsBusyFn = () => Security.IsBusy },
                 new NavItem { Id = "report",    LegacyIndex = 7,  Group = "System & Safety",   Title = "Report & Maintenance", Description = "Virtual disks, shadow copies, AI DBs, DISM & Cleanmgr",  IconKey = "IconReport",     ShowDriveBar = true,  CanHide = true,  ViewModel = Report,    IsBusyFn = () => Report.IsBusy, BadgeFn = () => Report.Items.Count > 0 ? Report.Items.Count.ToString() : "" },
                 new NavItem { Id = "profiles",  LegacyIndex = 8,  Group = "System & Safety",   Title = "Other Profiles",       Description = "Opt-in removal of other Windows accounts",               IconKey = "IconProfiles",   ShowDriveBar = true,  CanHide = true,  ViewModel = Profiles,  IsBusyFn = () => Profiles.IsBusy, BadgeFn = () => Profiles.Rows.Count > 0 ? Profiles.Rows.Count.ToString() : "" },
