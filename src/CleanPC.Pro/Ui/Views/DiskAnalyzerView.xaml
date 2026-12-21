@@ -1,0 +1,430 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.DiskAnalyzerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:CleanPC.Pro.Ui"
+             Background="Transparent"
+             Foreground="{DynamicResource TextBrush}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="B2V"/>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Style.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ScanModePillStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="9,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource ProtectedBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ProtectedBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMftMode}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SafeBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ScanModeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource ProtectedBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMftMode}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Path DockPanel.Dock="Left" Data="{DynamicResource IconTreemap}" Fill="{DynamicResource AccentBrush}"
+                  Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <StackPanel>
+                <TextBlock Text="Disk Analyzer &amp; Treemap" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                <TextBlock Text="Direct read-only NTFS MFT scanner (when elevated) with automatic Win32 fallback, hardlink deduplication, wildcard search &amp; interactive treemap."
+                           Style="{StaticResource Dim}" FontSize="12"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Top toolbar -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+            <DockPanel LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="Drive:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                    <ComboBox Width="230" MinHeight="28" Margin="0,0,8,2" VerticalContentAlignment="Center"
+                              ItemsSource="{Binding AvailableDrives}" SelectedItem="{Binding SelectedDrive, Mode=TwoWay}"
+                              DisplayMemberPath="Text"
+                              Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                              BorderBrush="{DynamicResource BorderBrushX}"
+                              AutomationProperties.Name="Drive to analyze"/>
+                    <Button Content="Pick Folder..." Command="{Binding PickFolderCommand}" MinHeight="28" Margin="0,0,8,2"/>
+                    <Button Content="Scan" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" MinHeight="28" Margin="0,0,8,2"/>
+                    <Button Content="Stop" Command="{Binding StopCommand}" MinHeight="28" Margin="0,0,8,2"/>
+                    <Button Content="Export CSV" Command="{Binding ExportCsvCommand}" MinHeight="28" Margin="0,0,8,2"/>
+                </WrapPanel>
+
+                <!-- Live scan mode pill + stats -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Border Style="{StaticResource ScanModePillStyle}" Margin="0,0,10,0"
+                            Visibility="{Binding HasScanMode, Converter={StaticResource B2V}}">
+                        <TextBlock Text="{Binding ScanModeText}" Style="{StaticResource ScanModeTextStyle}"/>
+                    </Border>
+                    <TextBlock Text="{Binding ScanStatsText}" Style="{StaticResource Dim}" FontSize="11.5"
+                               VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Progress + breadcrumb bar -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,6">
+            <ProgressBar Height="5" IsIndeterminate="True" Margin="0,0,0,6"
+                         Visibility="{Binding IsBusy, Converter={StaticResource B2V}}"/>
+            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="4" Padding="8,5">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
+                        <Button Content="Root" Command="{Binding GoRootCommand}" MinHeight="24" MinWidth="50" Padding="8,2" Margin="0,0,6,0"/>
+                        <Button Content="Up" Command="{Binding GoUpCommand}" MinHeight="24" MinWidth="44" Padding="8,2" Margin="0"/>
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding FolderSummaryText}" Style="{StaticResource Dim}"
+                               FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="NoWrap"/>
+                    <TextBlock Text="{Binding BreadcrumbPath}" FontFamily="Consolas" FontSize="12"
+                               VerticalAlignment="Center" Style="{StaticResource Trim}"/>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Resizable Upper TabControl / Lower Treemap -->
+        <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="1.1*" MinHeight="160"/>
+                <RowDefinition Height="6"/>
+                <RowDefinition Height="*" MinHeight="160"/>
+            </Grid.RowDefinitions>
+
+            <!-- Upper TabControl -->
+            <TabControl Grid.Row="0">
+                <!-- 1. Folder Tree -->
+                <TabItem Header="{Binding FolderTabHeader}">
+                    <Grid>
+                        <DataGrid x:Name="FolderGrid"
+                                  ItemsSource="{Binding ChildrenRows}"
+                                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                                  SelectionMode="Single"
+                                  RowStyle="{StaticResource ExplainedRowStyle}"
+                                  MouseDoubleClick="NodeGrid_MouseDoubleClick"
+                                  ContextMenuOpening="NodeGrid_ContextMenuOpening"
+                                  AutomationProperties.Name="Folder contents">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu x:Name="FolderContextMenu">
+                                    <MenuItem x:Name="CtxZoom" Header="Zoom Into Folder" Click="CtxZoom_Click"/>
+                                    <MenuItem x:Name="CtxOpen" Header="Open in Explorer" Click="CtxOpen_Click"/>
+                                    <MenuItem x:Name="CtxCopy" Header="Copy Path" Click="CtxCopy_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="CtxRecycle" Header="Send File to Recycle Bin" Click="CtxRecycle_Click"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Name" Width="2.6*" MinWidth="200" SortMemberPath="Name">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="10" Height="10" CornerRadius="2" Margin="0,0,7,0"
+                                                        VerticalAlignment="Center" Background="{Binding ColorHex}"/>
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="98" SortMemberPath="RiskText">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SafetyBadgePill}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                                    <TextBlock Text="{Binding RiskText}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Allocated" Width="Auto" MinWidth="90" SortMemberPath="AllocatedBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding AllocatedText}" FontWeight="SemiBold" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Logical" Width="Auto" MinWidth="88" SortMemberPath="SizeBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="% Drive" Width="Auto" MinWidth="74" SortMemberPath="PercentOfDrive">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding PercentText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Files" Width="Auto" MinWidth="80" SortMemberPath="FileCount">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FileCountText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Modified" Width="Auto" MinWidth="92" SortMemberPath="LastModified">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ModifiedText}" TextWrapping="NoWrap"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasChildren}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="Select a fixed drive or pick a folder, then click Scan. Double-click any folder to zoom in."
+                                       Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="440"/>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- 2. File Search -->
+                <TabItem Header="{Binding SearchTabHeader}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <WrapPanel Grid.Row="0" Margin="0,0,0,6" VerticalAlignment="Center">
+                            <TextBlock Text="Wildcard:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                            <TextBox Width="200" Margin="0,0,10,2" VerticalContentAlignment="Center"
+                                     Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Search wildcard"/>
+                            <TextBlock Text="Min MB:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                            <TextBox Width="76" Margin="0,0,10,2" VerticalContentAlignment="Center"
+                                     Text="{Binding MinSizeMbText, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Minimum file size in MB"/>
+                            <Button Content="Search" Style="{StaticResource Primary}" Command="{Binding SearchCommand}" MinHeight="26" Margin="0,0,12,2"/>
+                            <TextBlock Text="{Binding SearchSummary}" Style="{StaticResource Dim}" FontSize="11.5"
+                                       VerticalAlignment="Center" Margin="0,0,0,2"/>
+                        </WrapPanel>
+                        <Grid Grid.Row="1">
+                            <DataGrid x:Name="SearchGrid"
+                                      ItemsSource="{Binding SearchResults}"
+                                      SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                                      SelectionMode="Single"
+                                      RowStyle="{StaticResource ExplainedRowStyle}"
+                                      MouseDoubleClick="NodeGrid_MouseDoubleClick"
+                                      ContextMenuOpening="SearchGrid_ContextMenuOpening"
+                                      AutomationProperties.Name="File search results">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu x:Name="SearchContextMenu">
+                                        <MenuItem x:Name="SearchCtxOpen" Header="Open in Explorer" Click="CtxOpen_Click"/>
+                                        <MenuItem x:Name="SearchCtxCopy" Header="Copy Path" Click="CtxCopy_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="SearchCtxRecycle" Header="Send File to Recycle Bin" Click="CtxRecycle_Click"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="File" Width="1.8*" MinWidth="160" SortMemberPath="Name">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border Width="10" Height="10" CornerRadius="2" Margin="0,0,7,0"
+                                                            VerticalAlignment="Center" Background="{Binding ColorHex}"/>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Folder" Width="2.5*" MinWidth="180" SortMemberPath="ParentPath">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ParentPath}" FontFamily="Consolas" FontSize="11.5" Style="{StaticResource Trim}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="98" SortMemberPath="RiskText">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource SafetyBadgePill}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                                        <TextBlock Text="{Binding RiskText}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Allocated" Width="Auto" MinWidth="88" SortMemberPath="AllocatedBytes">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding AllocatedText}" FontWeight="SemiBold" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Logical" Width="Auto" MinWidth="86" SortMemberPath="SizeBytes">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Modified" Width="Auto" MinWidth="92" SortMemberPath="LastModified">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ModifiedText}" TextWrapping="NoWrap"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSearchResults}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="No search results yet. Run a scan and search by wildcard (e.g. *.iso, *.mp4) and minimum MB."
+                                           Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="440"/>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 3. File Types -->
+                <TabItem Header="{Binding TypesTabHeader}">
+                    <Grid>
+                        <DataGrid x:Name="TypesGrid"
+                                  ItemsSource="{Binding ExtensionRows}"
+                                  SelectionMode="Single"
+                                  AutomationProperties.Name="File type breakdown">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Color" Width="54" CanUserResize="False" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Width="18" Height="12" CornerRadius="2" HorizontalAlignment="Center"
+                                                    BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1"
+                                                    Background="{Binding ColorHex}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Extension" Width="1.2*" MinWidth="100" SortMemberPath="Extension">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Extension}" FontFamily="Consolas" FontWeight="SemiBold"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Category" Width="1.5*" MinWidth="110" SortMemberPath="Category">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Category}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Files" Width="Auto" MinWidth="90" SortMemberPath="FileCount">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FileCountText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Allocated" Width="Auto" MinWidth="96" SortMemberPath="AllocatedBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding AllocatedText}" FontWeight="SemiBold" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Logical" Width="Auto" MinWidth="96" SortMemberPath="TotalBytes">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="% Drive" Width="Auto" MinWidth="82" SortMemberPath="PercentOfDrive">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding PercentText}" Style="{StaticResource Num}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasExtensions}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="Scan a drive or folder to see space grouped by file extension and category."
+                                       Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="420"/>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <!-- Splitter -->
+            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          Background="{DynamicResource SurfaceAltBrush}" ShowsPreview="True" Cursor="SizeNS"/>
+
+            <!-- Lower Treemap -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" ClipToBounds="True"
+                    Background="{DynamicResource SurfaceBrush}">
+                <ui:TreemapControl x:Name="Treemap"
+                                   RootNode="{Binding CurrentFolder}"
+                                   SelectedNode="{Binding SelectedNode, Mode=TwoWay}"
+                                   AutomationProperties.Name="Disk usage treemap"/>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

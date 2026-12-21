@@ -86,6 +86,8 @@ namespace CleanPC.Pro.Ui
         public RegistryViewModel Registry { get; private set; }
         public SpaceViewModel Space { get; private set; }
         public DiskHealthViewModel DiskHealth { get; private set; }
+        public DiskAnalyzerViewModel DiskAnalyzer { get; private set; }
+        public SystemStorageViewModel SystemStorage { get; private set; }
         public SecurityViewModel Security { get; private set; }
         public ReportViewModel Report { get; private set; }
         public ProfilesViewModel Profiles { get; private set; }
@@ -192,6 +194,8 @@ namespace CleanPC.Pro.Ui
             Registry = new RegistryViewModel(this);
             Space = new SpaceViewModel(this);
             DiskHealth = new DiskHealthViewModel(this);
+            DiskAnalyzer = new DiskAnalyzerViewModel(this);
+            SystemStorage = new SystemStorageViewModel(this);
             Security = new SecurityViewModel(this);
             Report = new ReportViewModel(this);
             Profiles = new ProfilesViewModel(this);
@@ -199,7 +203,7 @@ namespace CleanPC.Pro.Ui
             Locks = new LockedViewModel(this);
             Owners = new OwnersViewModel(this);
 
-            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, DiskHealth, Security, Report, Profiles, Settings, Locks, Owners });
+            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, DiskHealth, DiskAnalyzer, SystemStorage, Security, Report, Profiles, Settings, Locks, Owners });
             InitNavigation();
 
             _sidebarCollapsed = CleanPC.Pro.Settings.Current.SidebarCollapsed;
@@ -229,6 +233,7 @@ namespace CleanPC.Pro.Ui
                 new NavItem { Id = "growth",    LegacyIndex = 11, Group = "Clean & Monitor",   Title = "Space Growth",         Description = "What filled up your drive (24h/7d/30d & snapshot diffs)", IconKey = "IconGrowth",     ShowDriveBar = true,  CanHide = true,  ViewModel = Growth,    IsBusyFn = () => Growth.IsBusy },
                 new NavItem { Id = "space",     LegacyIndex = 5,  Group = "Clean & Monitor",   Title = "Space History",        Description = "Free space chart across runs",                           IconKey = "IconHistory",    ShowDriveBar = false, CanHide = true,  ViewModel = Space,     IsBusyFn = () => Space.IsBusy },
                 new NavItem { Id = "diskhealth",LegacyIndex = 16, Group = "Clean & Monitor",   Title = "Disk Health & Speed",  Description = "SSD/HDD SMART health, temperature, TBW & drive benchmark", IconKey = "IconDisk",     ShowDriveBar = false, CanHide = true,  ViewModel = DiskHealth,IsBusyFn = () => DiskHealth.IsBusy },
+                new NavItem { Id = "analyzer",  LegacyIndex = 17, Group = "Clean & Monitor",   Title = "Disk Analyzer",        Description = "WizTree-style NTFS MFT scan, visual treemap & file search",IconKey = "IconTreemap",  ShowDriveBar = false, CanHide = true,  ViewModel = DiskAnalyzer,IsBusyFn = () => DiskAnalyzer.IsBusy },
                 new NavItem { Id = "owners",    LegacyIndex = 9,  Group = "Clean & Monitor",   Title = "Who Is Using Space",   Description = "Running programs & likely AppData usage",                IconKey = "IconOwners",     ShowDriveBar = false, CanHide = true,  ViewModel = Owners,    IsBusyFn = () => Owners.IsBusy },
 
                 new NavItem { Id = "startup",   LegacyIndex = 4,  Group = "Apps & Startup",    Title = "Startup Manager",      Description = "Reversible Run keys, startup folders & tasks",           IconKey = "IconStartup",    ShowDriveBar = false, CanHide = true,  ViewModel = Startup,   IsBusyFn = () => Startup.IsBusy },
@@ -236,6 +241,7 @@ namespace CleanPC.Pro.Ui
                 new NavItem { Id = "monitor",   LegacyIndex = 14, Group = "Apps & Startup",    Title = "Install Monitor",      Description = "User-mode USN / snapshot install tracer & undo",         IconKey = "IconMonitor",    ShowDriveBar = false, CanHide = true,  ViewModel = Monitor,   IsBusyFn = () => Monitor.IsBusy },
 
                 new NavItem { Id = "registry",  LegacyIndex = 15, Group = "System & Safety",   Title = "Registry & Tweaks",    Description = "4 safe registry rules, UX tweaks & .reg backup center",  IconKey = "IconRegistry",   ShowDriveBar = false, CanHide = true,  ViewModel = Registry,  IsBusyFn = () => Registry.IsBusy },
+                new NavItem { Id = "sysstorage",LegacyIndex = 18, Group = "System & Safety",   Title = "System Storage",       Description = "Hibernation, shadows, CompactOS, VHDX, TRIM, drivers & empty dirs", IconKey = "IconSysStorage", ShowDriveBar = false, CanHide = true, ViewModel = SystemStorage, IsBusyFn = () => SystemStorage.IsBusy },
                 new NavItem { Id = "security",  LegacyIndex = 6,  Group = "System & Safety",   Title = "Security Check",       Description = "Read-only heuristics, VirusTotal hash link & extensions",IconKey = "IconSecurity",   ShowDriveBar = false, CanHide = true,  ViewModel = Security,  IsBusyFn = () => Security.IsBusy },
                 new NavItem { Id = "report",    LegacyIndex = 7,  Group = "System & Safety",   Title = "Report & Maintenance", Description = "Virtual disks, shadow copies, AI DBs, DISM & Cleanmgr",  IconKey = "IconReport",     ShowDriveBar = true,  CanHide = true,  ViewModel = Report,    IsBusyFn = () => Report.IsBusy, BadgeFn = () => Report.Items.Count > 0 ? Report.Items.Count.ToString() : "" },
                 new NavItem { Id = "profiles",  LegacyIndex = 8,  Group = "System & Safety",   Title = "Other Profiles",       Description = "Opt-in removal of other Windows accounts",               IconKey = "IconProfiles",   ShowDriveBar = true,  CanHide = true,  ViewModel = Profiles,  IsBusyFn = () => Profiles.IsBusy, BadgeFn = () => Profiles.Rows.Count > 0 ? Profiles.Rows.Count.ToString() : "" },

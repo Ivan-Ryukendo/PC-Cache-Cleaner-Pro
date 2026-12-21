@@ -47,6 +47,9 @@ namespace CleanPC.Pro
             Section("InstallMonitor snapshot diff & noise filter (Phase 3)", () => InstallMonitorTests(dir));
             Section("PortableApps discovery, PE info & shortcut guard (Phase 4)", () => PortableAppsTests(dir));
             Section("DiskHealth NVMe/ATA parsers & DiskBenchmark (Phase 4)", () => DiskHealthAndBenchTests(dir));
+            Section("DiskAnalyzer MFT/fallback, wildcards & CSV (Phase 5)", () => DiskAnalyzerTests(dir));
+            Section("DriverStore pnputil parser & active lock (Phase 5)", () => DriverStoreTests());
+            Section("SystemStorage parsers & EmptyDirs scanner (Phase 5)", () => SystemStorageAndEmptyTests(dir));
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

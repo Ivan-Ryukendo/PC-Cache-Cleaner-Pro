@@ -1,4 +1,4 @@
-PC Cache Cleaner Pro 1.6.0
+PC Cache Cleaner Pro 1.7.0
 ===========================
 
 One file: CleanPC-Pro.exe. Nothing to install (uses .NET Framework 4.8, built into Windows 10/11).
@@ -10,6 +10,7 @@ archived on GitHub Releases at https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner
 SIDEBAR MODULES
   Clean & Monitor:   Cleanup (+ Locked files), Space Growth, Space History, Disk Health & Speed
                      (NVMe/SATA SMART health, temp, TBW + unbuffered speed benchmark),
+                     Disk Analyzer (WizTree-style NTFS MFT scan, treemap & search),
                      Who Is Using Space
   Apps & Startup:    Startup Manager (auto-loads), Apps & Leftovers (auto-loads; Forced Uninstall,
                      Portable Apps Detector & Deep Uninstaller, Safe/Moderate/Advanced leftover
@@ -17,6 +18,8 @@ SIDEBAR MODULES
                      UWP/MSIX, Browsers, Hunter Mode),
                      Install Monitor (user-mode USN / Snapshot tracer, zero kernel drivers)
   System & Safety:   Registry & Tweaks (4 safe rules, 18 UX tweaks, .reg Backup & Undo Center),
+                     System Storage (Hibernation, shadows, CompactOS/LZX, VHDX compaction,
+                     SSD TRIM/retrim, Old Driver Store Pruner, Empty Folders & Dead Shortcuts),
                      Security Check, Report & Maintenance (+ Windows Tools Hub), Other Profiles
   Tools & Settings:  Large Files, Duplicates, Dev Projects, Cache Relocator, Settings & History
 
