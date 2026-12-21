@@ -1,0 +1,62 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.DevProjectsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:CleanPC.Pro.Ui">
+    <UserControl.Resources>
+        <Style x:Key="CellCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <WrapPanel Margin="0,0,0,8">
+            <TextBlock Text="Projects not touched for" VerticalAlignment="Center" Margin="0,0,6,4"/>
+            <TextBox Text="{Binding Days, UpdateSourceTrigger=LostFocus}" Width="56" Margin="0,0,6,4" VerticalContentAlignment="Center" AutomationProperties.Name="Days"/>
+            <TextBlock Text="days" VerticalAlignment="Center" Margin="0,0,12,4"/>
+            <Button Content="Find stale folders" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
+            <TextBlock Text="node_modules, Rust target, .venv, __pycache__, .gradle, build - regenerable folders only. All start unticked." Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+        </WrapPanel>
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Stale dev folders">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Del">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Kind" Width="Auto" MinWidth="110" SortMemberPath="Kind">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Kind}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Idle days" Width="Auto" MinWidth="76" SortMemberPath="IdleDays">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding IdleDays}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Last activity" Width="Auto" MinWidth="96" SortMemberPath="LastActive">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding LastActiveText}" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Folder" Width="3*" MinWidth="200" SortMemberPath="Path">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Path}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Result" Width="*" MinWidth="80" SortMemberPath="Status">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Status}" Foreground="{DynamicResource RiskyBrush}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="Auto" CanUserSort="False" Header="">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Open location" Margin="0" MinHeight="26" Padding="8,2" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button Grid.Column="1" Content="Delete ticked folders" Style="{StaticResource Primary}" Command="{Binding DeleteCommand}" Margin="0"/>
+        </Grid>
+    </Grid>
+</UserControl>

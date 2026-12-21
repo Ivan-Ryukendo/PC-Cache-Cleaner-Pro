@@ -37,6 +37,9 @@ namespace CleanPC.Pro
             Section("Hardlink-aware sizing & DuplicateFinder hardlink skip", () => HardlinkTests(dir));
             Section("Generic bloat detectors (updaters, Squirrel, VS Code, autosaves)", () => BloatDetectorTests(dir));
             Section("ItemExplainer, vector Icons.xaml & beta updater", () => ExplainerAndIconsAndBetaUpdater());
+            Section("SafetyClassifier rules (Phase 2)", () => SafetyClassifierTests());
+            Section("GrowthAnalyzer & FolderSnapshotStore diff (Phase 2)", () => GrowthAndSnapshotTests(dir));
+            Section("RelocateGuard, CopyDirectorySafe & Settings (Phase 2)", () => RelocatorTests(dir));
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

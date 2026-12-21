@@ -2,9 +2,44 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Hand-written control styles (no UI framework). Colours come from Light.xaml / Dark.xaml via DynamicResource. -->
-
     <Style TargetType="TextBlock">
         <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <!-- Accessible SafetyBadge pill: vector glyph + label + contrast-safe tint (never color-alone) -->
+    <Style x:Key="SafetyBadgePill" TargetType="Border">
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="7,2"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding RiskText}" Value="Safe"><Setter Property="Background" Value="{DynamicResource SafeBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Optional"><Setter Property="Background" Value="{DynamicResource OptionalBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="RISKY"><Setter Property="Background" Value="{DynamicResource RiskyBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Review"><Setter Property="Background" Value="{DynamicResource RiskyBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Protected"><Setter Property="Background" Value="{DynamicResource ProtectedBgBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Info"><Setter Property="Background" Value="{DynamicResource ProtectedBgBrush}"/></DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="SafetyBadgeIcon" TargetType="Path">
+        <Setter Property="Width" Value="12"/>
+        <Setter Property="Height" Value="12"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Margin" Value="0,0,4,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Data" Value="{DynamicResource IconInfo}"/>
+        <Setter Property="Fill" Value="{DynamicResource TextDimBrush}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding RiskText}" Value="Safe"><Setter Property="Data" Value="{DynamicResource IconSafe}"/><Setter Property="Fill" Value="{DynamicResource SafeBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Optional"><Setter Property="Data" Value="{DynamicResource IconOptional}"/><Setter Property="Fill" Value="{DynamicResource OptionalBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="RISKY"><Setter Property="Data" Value="{DynamicResource IconRisky}"/><Setter Property="Fill" Value="{DynamicResource RiskyBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Review"><Setter Property="Data" Value="{DynamicResource IconRisky}"/><Setter Property="Fill" Value="{DynamicResource RiskyBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Protected"><Setter Property="Data" Value="{DynamicResource IconProtected}"/><Setter Property="Fill" Value="{DynamicResource ProtectedBrush}"/></DataTrigger>
+            <DataTrigger Binding="{Binding RiskText}" Value="Info"><Setter Property="Data" Value="{DynamicResource IconInfo}"/><Setter Property="Fill" Value="{DynamicResource ProtectedBrush}"/></DataTrigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Dim" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
@@ -227,7 +262,7 @@
     <Style TargetType="DataGridRow">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="MinHeight" Value="{DynamicResource GridRowMinHeight}"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -302,8 +337,11 @@
                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="12,10">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,6">
-                                <Border DockPanel.Dock="Right" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Top">
-                                    <TextBlock Text="{Binding RiskText}" FontWeight="SemiBold" FontSize="11" TextWrapping="NoWrap"/>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource SafetyBadgePill}" Margin="8,0,0,0" VerticalAlignment="Top">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                        <TextBlock Text="{Binding RiskText}" FontWeight="SemiBold" FontSize="11" TextWrapping="NoWrap"/>
+                                    </StackPanel>
                                 </Border>
                                 <TextBlock Text="{Binding TooltipTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
                             </DockPanel>

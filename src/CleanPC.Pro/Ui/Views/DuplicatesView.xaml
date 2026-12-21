@@ -1,0 +1,68 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.DuplicatesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:CleanPC.Pro.Ui">
+    <UserControl.Resources>
+        <Style x:Key="CellCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <WrapPanel Margin="0,0,0,8">
+            <TextBlock Text="Ignore files smaller than" VerticalAlignment="Center" Margin="0,0,6,4"/>
+            <TextBox Text="{Binding MinMB, UpdateSourceTrigger=LostFocus}" Width="56" Margin="0,0,6,4" VerticalContentAlignment="Center" AutomationProperties.Name="Minimum size in megabytes"/>
+            <TextBlock Text="MB" VerticalAlignment="Center" Margin="0,0,12,4"/>
+            <Button Content="Find duplicates" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,8,4"/>
+            <Button Content="Untick all" Command="{Binding ClearCommand}" Margin="0,0,12,4"/>
+            <TextBlock Text="Same size, then partial hash, then full SHA-256. System folders are skipped." Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+            <Button Content="Add folder to scan..." Command="{Binding AddFolderCommand}" Margin="0,0,8,4"/>
+            <Button Content="Clear folders" Command="{Binding ClearFoldersCommand}" Margin="0,0,12,4"/>
+            <Button Content="Keep copies in folder..." Command="{Binding KeepFolderCommand}" Margin="0,0,8,4" ToolTip="Ticks the copies outside the chosen folder, in groups that also have a copy inside it"/>
+            <Button Content="Remove copies from folder..." Command="{Binding RemoveFolderCommand}" Margin="0,0,12,4" ToolTip="Ticks the copies inside the chosen folder, in groups that also have a copy outside it"/>
+            <TextBlock Text="{Binding FoldersText}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4" TextWrapping="Wrap"/>
+        </WrapPanel>
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Duplicate files">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick the copy to remove (keep at least one per group)"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Group" Width="Auto" MinWidth="60" SortMemberPath="Group">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding GroupText}" FontWeight="SemiBold" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="File" Width="2*" MinWidth="150" SortMemberPath="Name">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Modified" Width="Auto" MinWidth="90" SortMemberPath="Modified">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding ModifiedText}" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Folder" Width="3*" MinWidth="160" SortMemberPath="Dir">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Dir}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Result" Width="*" MinWidth="80" SortMemberPath="Status">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Status}" Foreground="{DynamicResource RiskyBrush}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="Auto" CanUserSort="False" Header="">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Open location" Margin="0" MinHeight="26" Padding="8,2" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button Grid.Column="1" Content="Send ticked to Recycle Bin" Style="{StaticResource Primary}" Command="{Binding RecycleCommand}" Margin="0"/>
+        </Grid>
+    </Grid>
+</UserControl>

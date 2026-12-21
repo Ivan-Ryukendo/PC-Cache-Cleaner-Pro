@@ -216,11 +216,23 @@ namespace CleanPC.Pro.Ui
         }
     }
 
-    /// <summary>Tab 10: history, exclusions, theme, restore point, export, schedule.</summary>
+    public class ModuleToggle : ObservableObject
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public bool CanHide { get; set; }
+        bool _vis = true;
+        public bool IsVisible { get { return _vis; } set { if (Set(ref _vis, value) && OnChanged != null) OnChanged(this); } }
+        public Action<ModuleToggle> OnChanged { get; set; }
+    }
+
+    /// <summary>Settings, exclusions, module visibility, appearance/accessibility, schedule, portability & history.</summary>
     public class SettingsViewModel : TabViewModel
     {
         public ObservableCollection<CleanRecord> History { get; private set; }
         public ObservableCollection<string> Exclusions { get; private set; }
+        public ObservableCollection<ModuleToggle> ModuleToggles { get; private set; }
         public string SelectedExclusion { get; set; }
         public RelayCommand AddExclusionCommand { get; private set; }
         public RelayCommand RemoveExclusionCommand { get; private set; }
@@ -228,16 +240,34 @@ namespace CleanPC.Pro.Ui
         public RelayCommand ScheduleRemoveCommand { get; private set; }
         public RelayCommand ExportCommand { get; private set; }
         public RelayCommand SetThemeCommand { get; private set; }
+        public RelayCommand TogglePortableCommand { get; private set; }
+        public RelayCommand ExportSettingsCommand { get; private set; }
+        public RelayCommand ImportSettingsCommand { get; private set; }
         string _sched = "Checking..."; public string ScheduleText { get { return _sched; } private set { Set(ref _sched, value); } }
         bool _hasSched; public bool HasSchedule { get { return _hasSched; } private set { Set(ref _hasSched, value); } }
         string _msg = ""; public string Message { get { return _msg; } private set { Set(ref _msg, value); } }
 
+        public Action ModulesChanged { get; set; }
+        public Action<bool> SidebarCollapsedChanged { get; set; }
+
+        public string VersionText { get { return AppInfo.Name + " v" + AppInfo.InformationalVersion; } }
         public string Theme { get { return CleanPC.Pro.Settings.Current.Theme; } }
         public bool IsThemeSystem { get { return Theme == "System"; } set { if (value) SetTheme("System"); } }
         public bool IsThemeLight { get { return Theme == "Light"; } set { if (value) SetTheme("Light"); } }
         public bool IsThemeDark { get { return Theme == "Dark"; } set { if (value) SetTheme("Dark"); } }
+
+        public bool IsFont100 { get { return Math.Abs(CleanPC.Pro.Settings.Current.FontScale - 1.0) < 0.05; } set { if (value) SetFontScale(1.0); } }
+        public bool IsFont115 { get { return Math.Abs(CleanPC.Pro.Settings.Current.FontScale - 1.15) < 0.05; } set { if (value) SetFontScale(1.15); } }
+        public bool IsFont130 { get { return Math.Abs(CleanPC.Pro.Settings.Current.FontScale - 1.30) < 0.05; } set { if (value) SetFontScale(1.30); } }
+        public bool IsDensityComfortable { get { return !CleanPC.Pro.Settings.Current.CompactRows; } set { if (value) SetCompact(false); } }
+        public bool IsDensityCompact { get { return CleanPC.Pro.Settings.Current.CompactRows; } set { if (value) SetCompact(true); } }
+        public bool SidebarCollapsed { get { return CleanPC.Pro.Settings.Current.SidebarCollapsed; } set { var s = CleanPC.Pro.Settings.Current; s.SidebarCollapsed = value; s.Save(); Raise(); if (SidebarCollapsedChanged != null) SidebarCollapsedChanged(value); } }
+
         public bool RestorePoint { get { return CleanPC.Pro.Settings.Current.RestorePointBeforeClean; } set { var s = CleanPC.Pro.Settings.Current; s.RestorePointBeforeClean = value; s.Save(); Raise(); } }
         public double WarnDropGB { get { return CleanPC.Pro.Settings.Current.WarnDropGB; } set { var s = CleanPC.Pro.Settings.Current; s.WarnDropGB = Math.Max(0.1, Math.Min(10000, value)); s.Save(); Raise(); } }
+        public double LowSpaceWarnGB { get { return CleanPC.Pro.Settings.Current.LowSpaceWarnGB; } set { var s = CleanPC.Pro.Settings.Current; s.LowSpaceWarnGB = Math.Max(0.5, Math.Min(1000, value)); s.Save(); Raise(); Main.UpdateLowSpace(); } }
+        public bool AutoDailySnapshot { get { return CleanPC.Pro.Settings.Current.AutoDailySnapshot; } set { var s = CleanPC.Pro.Settings.Current; s.AutoDailySnapshot = value; s.Save(); Raise(); } }
+        public int SnapshotRetention { get { return CleanPC.Pro.Settings.Current.SnapshotRetention; } set { var s = CleanPC.Pro.Settings.Current; s.SnapshotRetention = Math.Max(2, Math.Min(100, value)); s.Save(); Raise(); } }
         public bool ShowHoverExplanations { get { return CleanPC.Pro.Settings.Current.ShowHoverExplanations; } set { var s = CleanPC.Pro.Settings.Current; s.ShowHoverExplanations = value; s.Save(); Raise(); Raise("HoverCardVisibility"); } }
         public Visibility HoverCardVisibility { get { return CleanPC.Pro.Settings.Current.ShowHoverExplanations ? Visibility.Visible : Visibility.Collapsed; } }
         public bool HardlinkAwareSizing { get { return CleanPC.Pro.Settings.Current.HardlinkAwareSizing; } set { var s = CleanPC.Pro.Settings.Current; s.HardlinkAwareSizing = value; s.Save(); Raise(); } }
@@ -249,7 +279,7 @@ namespace CleanPC.Pro.Ui
         public bool ScanAdobeTelemetry { get { return CleanPC.Pro.Settings.Current.ScanAdobeTelemetry; } set { var s = CleanPC.Pro.Settings.Current; s.ScanAdobeTelemetry = value; s.Save(); Raise(); } }
         public bool ScanClosedAppAutosaves { get { return CleanPC.Pro.Settings.Current.ScanClosedAppAutosaves; } set { var s = CleanPC.Pro.Settings.Current; s.ScanClosedAppAutosaves = value; s.Save(); Raise(); } }
         public int AutosaveMinAgeDays { get { return CleanPC.Pro.Settings.Current.AutosaveMinAgeDays; } set { var s = CleanPC.Pro.Settings.Current; s.AutosaveMinAgeDays = Math.Max(1, Math.Min(3650, value)); s.Save(); Raise(); } }
-        public string ModeText { get { return AppInfo.IsPortableMode ? "Portable mode (data stored next to exe)" : "Standard mode (data stored in %APPDATA%\\CleanPC-Pro)"; } }
+        public string ModeText { get { return AppInfo.IsPortableMode ? "Portable mode (data stored next to exe in CleanPC-Pro-Data)" : "Standard mode (data stored in %APPDATA%\\CleanPC-Pro)"; } }
         public string DataFolder { get { return AppInfo.DataDir; } }
         public string LogPath { get { return Log.Path ?? "(not available)"; } }
 
@@ -257,6 +287,8 @@ namespace CleanPC.Pro.Ui
         {
             History = new ObservableCollection<CleanRecord>();
             Exclusions = new ObservableCollection<string>(CleanPC.Pro.Settings.Current.Exclusions);
+            ModuleToggles = new ObservableCollection<ModuleToggle>();
+            ReloadModuleToggles();
             ReloadHistory();
             AddExclusionCommand = new RelayCommand(() =>
             {
@@ -269,7 +301,98 @@ namespace CleanPC.Pro.Ui
             ScheduleRemoveCommand = new RelayCommand(() => { var t = Schedule(false); });
             ExportCommand = new RelayCommand(() => Main.Cleanup.ExportCommand.Execute(null));
             SetThemeCommand = new RelayCommand(p => SetTheme((string)p));
+            TogglePortableCommand = new RelayCommand(TogglePortable);
+            ExportSettingsCommand = new RelayCommand(ExportSettings);
+            ImportSettingsCommand = new RelayCommand(ImportSettings);
             var t0 = RefreshScheduleAsync();
+        }
+
+        public void RegisterModules(IEnumerable<Tuple<string, string, string, bool>> defs)
+        {
+            ModuleToggles.Clear();
+            var hidden = new HashSet<string>(CleanPC.Pro.Settings.Current.HiddenModules, StringComparer.OrdinalIgnoreCase);
+            foreach (var d in defs)
+            {
+                var mt = new ModuleToggle
+                {
+                    Id = d.Item1, Name = d.Item2, Description = d.Item3, CanHide = d.Item4,
+                    IsVisible = !d.Item4 || !hidden.Contains(d.Item1),
+                    OnChanged = OnModuleToggleChanged
+                };
+                ModuleToggles.Add(mt);
+            }
+        }
+
+        void ReloadModuleToggles() { /* populated by MainViewModel.InitSidebar() */ }
+
+        void OnModuleToggleChanged(ModuleToggle mt)
+        {
+            var s = CleanPC.Pro.Settings.Current;
+            s.HiddenModules = ModuleToggles.Where(m => m.CanHide && !m.IsVisible).Select(m => m.Id).ToList();
+            s.Save();
+            if (ModulesChanged != null) ModulesChanged();
+        }
+
+        void SetFontScale(double scale)
+        {
+            var s = CleanPC.Pro.Settings.Current; s.FontScale = scale; s.Save();
+            ThemeManager.Apply(s.Theme);
+            Raise("IsFont100"); Raise("IsFont115"); Raise("IsFont130");
+        }
+
+        void SetCompact(bool compact)
+        {
+            var s = CleanPC.Pro.Settings.Current; s.CompactRows = compact; s.Save();
+            ThemeManager.Apply(s.Theme);
+            Raise("IsDensityComfortable"); Raise("IsDensityCompact");
+        }
+
+        void TogglePortable()
+        {
+            try
+            {
+                string flag = System.IO.Path.Combine(AppInfo.ExeDir, "portable.flag");
+                if (System.IO.File.Exists(flag))
+                {
+                    if (!Dialogs.Confirm("Disable Portable mode?", "Remove portable.flag next to " + AppInfo.ExeName() + "?\n\nOn the next launch, settings and history will be read from %APPDATA%\\CleanPC-Pro. Your CleanPC-Pro-Data folder will NOT be deleted.", "Disable", "Cancel")) return;
+                    System.IO.File.Delete(flag);
+                    Message = "Portable mode disabled (takes effect on next launch).";
+                }
+                else
+                {
+                    if (!Dialogs.Confirm("Enable Portable mode?", "Create portable.flag next to " + AppInfo.ExeName() + "?\n\nOn the next launch, settings, snapshots and backups will be stored in CleanPC-Pro-Data\\ next to the exe instead of %APPDATA%.", "Enable", "Cancel")) return;
+                    System.IO.File.WriteAllText(flag, "PC Cache Cleaner Pro portable mode");
+                    Message = "Portable mode enabled (takes effect on next launch).";
+                }
+                Raise("ModeText"); Raise("DataFolder");
+            }
+            catch (Exception e) { Message = "Could not update portable.flag: " + e.Message; }
+        }
+
+        void ExportSettings()
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Export settings", Filter = "JSON (*.json)|*.json", FileName = "CleanPC-Pro-settings.json" };
+            if (dlg.ShowDialog() != true) return;
+            Message = Json.Save(dlg.FileName, CleanPC.Pro.Settings.Current) ? "Exported settings to " + dlg.FileName : "Failed to export settings.";
+        }
+
+        void ImportSettings()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Import settings", Filter = "JSON (*.json)|*.json" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                var loaded = Json.Load<CleanPC.Pro.Settings>(dlg.FileName);
+                if (loaded == null) { Message = "Could not parse settings file."; return; }
+                loaded.Save();
+                CleanPC.Pro.Settings.Reload();
+                Exclusions.Clear(); foreach (var e in CleanPC.Pro.Settings.Current.Exclusions) Exclusions.Add(e);
+                ThemeManager.Apply(CleanPC.Pro.Settings.Current.Theme);
+                Raise("");
+                if (ModulesChanged != null) ModulesChanged();
+                Message = "Imported settings from " + dlg.FileName;
+            }
+            catch (Exception e) { Message = "Failed to import settings: " + e.Message; }
         }
 
         void SaveExclusions() { var s = CleanPC.Pro.Settings.Current; s.Exclusions = Exclusions.ToList(); s.Save(); Message = Exclusions.Count + " excluded folder(s) saved. They are skipped by every scan and refused at delete time."; }
@@ -316,6 +439,9 @@ namespace CleanPC.Pro.Ui
             bool dark = choice == "Dark" || (choice != "Light" && SystemIsDark());
             var app = Application.Current; if (app == null) return;
             var d = new ResourceDictionary { Source = new Uri("pack://application:,,,/CleanPC-Pro;component/Ui/Themes/" + (dark ? "Dark" : "Light") + ".xaml", UriKind.Absolute) };
+            var s = CleanPC.Pro.Settings.Current;
+            d["AppFontSize"] = Math.Round(13.0 * (s.FontScale >= 0.8 && s.FontScale <= 2.0 ? s.FontScale : 1.0), 1);
+            d["GridRowMinHeight"] = s.CompactRows ? 24.0 : 30.0;
             var md = app.Resources.MergedDictionaries;
             if (md.Count > 0) md[0] = d; else md.Add(d);
         }

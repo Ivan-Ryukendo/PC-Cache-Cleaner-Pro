@@ -1,14 +1,18 @@
-PC Cache Cleaner Pro 1.3.0-beta.2 (pre-release)
-===============================================
+PC Cache Cleaner Pro 1.4.0
+===========================
 
 One file: CleanPC-Pro.exe. Nothing to install (it uses the .NET Framework 4.8 that ships with
 Windows 10 and 11). Double-click it, accept the Administrator prompt, and it lists what it found.
 
+Development has consolidated into Pro. The earlier PowerShell Standard edition (v1.2.1) stays
+archived on GitHub Releases at https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner.
+
 WHAT IT DELETES
   Only regenerable cache and temp data: browser/app caches, GPU shader caches, Windows temp and
-  update download caches, crash dumps, package-manager caches, stale developer build folders.
-  Everything it can delete is shown in a list with its size - nothing is hidden - and RISKY items
-  start unticked.
+  update download caches, crash dumps, package-manager caches, AI agent / updater caches, VS Code
+  obsolete extensions, Scoop old versions, and stale developer build folders. Everything is shown
+  with its real size (hardlink-aware) and plain-English hover description - nothing is hidden -
+  and RISKY / REVIEW items start unticked.
 
 WHAT IT NEVER TOUCHES
   Personal files, browser sessions/cookies/logins/history/bookmarks/passwords, installed programs
@@ -16,42 +20,45 @@ WHAT IT NEVER TOUCHES
   never followed. Large files and duplicates are only ever sent to the Recycle Bin, and only the
   ones YOU tick.
 
-TABS
-  Cleanup, Large files, Duplicates, Dev projects, Startup, Space history, Security check,
-  Report-only, Other profiles, Who is using space, History / Settings.
+SIDEBAR MODULES
+  Collapsible grouped left sidebar (Ctrl+B to collapse, Ctrl+K to filter, F6 to cycle focus):
+  Cleanup, Space growth, Large files, Duplicates, Dev projects, Dev cache relocator, Startup,
+  Space history, Security check, Report-only, Who is using space, Other profiles, and Settings.
+  You can hide unused modules in Settings.
 
-LOCKED FILES (Cleanup tab)
-  Files a clean had to skip because a program is using them are listed after the clean, per
-  program: name, PID, how many skipped files it holds and about how many bytes. This only asks
-  Windows (Restart Manager) - it changes nothing. A small window after the clean tells you how
-  much was freed and how many files were locked (no tray icon, no background service).
-  For each program there is an optional "Close this program" button. You are asked first, with a
-  warning that unsaved work can be lost; the program is asked politely to close and given about
-  5 seconds. Only if it stays open are you asked a second time whether to END it by force.
-  It is never offered for Windows/system processes, services, Explorer, Defender or this program,
-  never done automatically, and never for several programs at once. If Windows says access
-  denied, the reason is shown and nothing more is tried. After a program closes, press "Retry
-  skipped items": only the skipped files are tried again, with the same safety checks.
-  (The Standard edition's security check never kills processes; this feature is separate,
-  asks you every time, and exists only in Pro.)
+SPACE GROWTH ANALYZER
+  Live 24h / 7d / 30d recent-write scan plus automatic daily folder snapshots (snapshots.json)
+  to show what is refilling your drive, linked from the low-space and space-drop banners.
 
-WHO IS USING SPACE
-  Read-only list of running programs with the size of their install folder plus the AppData /
-  ProgramData folders that look like theirs (matched by name only, so shown as "likely"),
-  biggest first, with an Open location button. Stop cancels the measuring. Junctions and
-  symlinks are never followed.
+DEV CACHE RELOCATOR
+  Moves supported dev caches off C: onto another fixed drive (pnpm, npm, bun, uv, pip, go,
+  cargo/rustup, fnm, gradle, nuget, huggingface). Verifies copied file counts and bytes, saves
+  the previous setting for one-click Revert, and never auto-deletes the old copy on C:.
+
+LOCKED FILES (Cleanup view)
+  Files skipped because a program holds them are grouped per program using Windows Restart
+  Manager (including UnauthorizedAccessException / memory-mapped DLLs and hardlink notes).
+  Optional per-program "Close this program" asks politely first (5 s wait); forced end needs a
+  second confirmation. Never offered for system/critical processes or this program, never run
+  automatically or in bulk. After closing, press "Retry skipped items".
+
+SETTINGS & PORTABLE MODE
+  Theme (Light/Dark/System), font scaling (100/115/130%), row density, module visibility,
+  low-space warning threshold, daily snapshots, hardlink-aware sizing, portable mode
+  (portable.flag keeps settings/logs/history next to the EXE), export/import settings,
+  exclusions, schedule, and opt-in beta update checking.
 
 COMMAND LINE (no window)
   CleanPC-Pro.exe --dryrun [--drives C,D | --all-drives]
   CleanPC-Pro.exe --auto --safe [--drives C]      deletes the pre-ticked safe items only
   CleanPC-Pro.exe --selftest                      built-in tests in a throwaway folder
+  CleanPC-Pro.exe --tab <index|slug>              open directly on a specific sidebar view
 
 FILES IT WRITES
   CleanPC-Pro-log.txt (next to the exe; previous run kept as .old)
-  %APPDATA%\CleanPC-Pro\  settings.json, history.json, cleanings.json
+  %APPDATA%\CleanPC-Pro\ (or .\data\ in portable mode):
+    settings.json, history.json, cleanings.json, snapshots.json, relocations.json
 
-PRIVACY
-  No telemetry. The only network use is the update check, and only when you click it.
-
-UPDATES
-  Only when you press "Check for updates..." - the program never contacts the internet by itself.
+PRIVACY & UPDATES
+  No telemetry. The only network use is the "Check for updates..." button (always in the top
+  right header and in Settings), and only when you click it.

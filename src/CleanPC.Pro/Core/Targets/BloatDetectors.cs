@@ -410,7 +410,7 @@ namespace CleanPC.Pro
                     foreach (var d in new DirectoryInfo(extRoot).EnumerateDirectories())
                     {
                         if (CleanOps.IsReparse(d)) continue;
-                        if (obsSet.Contains(d.Name) || (UuidDotRx.IsMatch(d.Name) && d.LastWriteTimeUtc < uuidCut))
+                        if ((obsSet.Contains(d.Name) && (activeRefs == null || !activeRefs.Contains(d.Name))) || (UuidDotRx.IsMatch(d.Name) && d.LastWriteTimeUtc < uuidCut))
                             obsoleteDirs.Add(d.FullName);
                         else if (activeRefs != null && !activeRefs.Contains(d.Name) && !d.Name.StartsWith("."))
                             orphanDirs.Add(d.FullName);

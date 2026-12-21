@@ -20,4 +20,13 @@
     <SolidColorBrush x:Key="ErrBgBrush" Color="#FDE7E9"/>
     <SolidColorBrush x:Key="ErrFgBrush" Color="#7A1620"/>
     <SolidColorBrush x:Key="ZebraBrush" Color="#F7F9FB"/>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#EAECEF"/>
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#DCEBF8"/>
+    <SolidColorBrush x:Key="SafeBgBrush" Color="#E3F5E8"/>
+    <SolidColorBrush x:Key="OptionalBgBrush" Color="#FFF3CD"/>
+    <SolidColorBrush x:Key="RiskyBgBrush" Color="#FDE7E9"/>
+    <SolidColorBrush x:Key="ProtectedBrush" Color="#1F5F99"/>
+    <SolidColorBrush x:Key="ProtectedBgBrush" Color="#E6F0FA"/>
+    <sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="AppFontSize">13</sys:Double>
+    <sys:Double xmlns:sys="clr-namespace:System;assembly=mscorlib" x:Key="GridRowMinHeight">30</sys:Double>
 </ResourceDictionary>

@@ -1,0 +1,38 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.ProfilesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:CleanPC.Pro.Ui">
+    <UserControl.Resources>
+        <Style x:Key="CellCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource ErrBanner}">
+            <TextBlock Foreground="{DynamicResource ErrFgBrush}" Text="DANGER ZONE - optional. Lists OTHER Windows user accounts' profiles (never the one you are logged in as, never system/Default/Public/Administrator, never a loaded profile). Deleting a profile permanently removes that user's documents, desktop, pictures and settings. Nothing is ticked by default and you must type the profile name to confirm."/>
+        </Border>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+            <Button Content="List profiles" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+        </WrapPanel>
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Other user profiles">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Del"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Profile" Width="Auto" MinWidth="110" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Last used" Width="Auto" MinWidth="90" SortMemberPath="LastUse"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding LastUse}" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Location" Width="2*" MinWidth="160" SortMemberPath="Path"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Path}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Result" Width="*" MinWidth="100"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Status}" Foreground="{DynamicResource RiskyBrush}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Button Grid.Row="3" Content="Delete ticked profile(s)..." Command="{Binding DeleteCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+    </Grid>
+</UserControl>

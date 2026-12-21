@@ -8,7 +8,7 @@ using System.Windows;
 
 namespace CleanPC.Pro.Ui
 {
-    /// <summary>Base for every tab: one cancellable background job at a time, progress text, error capture (never crashes the app).</summary>
+    /// <summary>Base for every tab/page: one cancellable background job at a time, progress text, error capture (never crashes the app).</summary>
     public abstract class TabViewModel : ObservableObject
     {
         protected readonly MainViewModel Main;
@@ -40,13 +40,43 @@ namespace CleanPC.Pro.Ui
         }
     }
 
+    public class NavItem : ObservableObject
+    {
+        public string Id { get; set; }
+        public int LegacyIndex { get; set; }
+        public string Group { get; set; }
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public string IconKey { get; set; }
+        public bool ShowDriveBar { get; set; }
+        public bool CanHide { get; set; }
+        public TabViewModel ViewModel { get; set; }
+        public Func<bool> IsBusyFn { get; set; }
+        public Func<string> BadgeFn { get; set; }
+
+        bool _isBusy;
+        public bool IsBusy { get { return _isBusy; } set { Set(ref _isBusy, value); } }
+        string _badge = "";
+        public string Badge { get { return _badge; } set { if (Set(ref _badge, value ?? "")) Raise("HasBadge"); } }
+        public bool HasBadge { get { return _badge.Length > 0; } }
+        bool _isGroupFirst;
+        public bool IsGroupFirst { get { return _isGroupFirst; } set { Set(ref _isGroupFirst, value); } }
+        public void Refresh()
+        {
+            IsBusy = IsBusyFn != null && IsBusyFn();
+            Badge = BadgeFn != null ? (BadgeFn() ?? "") : "";
+        }
+    }
+
     public class MainViewModel : ObservableObject
     {
         public ObservableCollection<DriveEntry> Drives { get; private set; }
         public CleanupViewModel Cleanup { get; private set; }
+        public GrowthViewModel Growth { get; private set; }
         public LargeFilesViewModel Large { get; private set; }
         public DuplicatesViewModel Dups { get; private set; }
         public DevProjectsViewModel Dev { get; private set; }
+        public RelocatorViewModel Relocator { get; private set; }
         public StartupViewModel Startup { get; private set; }
         public SpaceViewModel Space { get; private set; }
         public SecurityViewModel Security { get; private set; }
@@ -56,6 +86,40 @@ namespace CleanPC.Pro.Ui
         public LockedViewModel Locks { get; private set; }
         public OwnersViewModel Owners { get; private set; }
         readonly List<TabViewModel> _tabs = new List<TabViewModel>();
+
+        public List<NavItem> AllNavItems { get; private set; } = new List<NavItem>();
+        public ObservableCollection<NavItem> VisibleNavItems { get; private set; } = new ObservableCollection<NavItem>();
+
+        NavItem _selectedNav;
+        public NavItem SelectedNav
+        {
+            get { return _selectedNav; }
+            set
+            {
+                if (Set(ref _selectedNav, value))
+                {
+                    Raise("ShowDriveBar");
+                    Raise("CurrentTitle");
+                    if (NavChanged != null) NavChanged(value);
+                }
+            }
+        }
+        public Action<NavItem> NavChanged { get; set; }
+        public bool ShowDriveBar { get { return _selectedNav == null || _selectedNav.ShowDriveBar; } }
+        public string CurrentTitle { get { return _selectedNav != null ? _selectedNav.Title : AppInfo.Name; } }
+
+        string _navFilter = "";
+        public string NavFilter { get { return _navFilter; } set { if (Set(ref _navFilter, value ?? "")) RebuildVisibleNav(); } }
+
+        bool _sidebarCollapsed;
+        public bool SidebarCollapsed
+        {
+            get { return _sidebarCollapsed; }
+            set { if (Set(ref _sidebarCollapsed, value)) { Raise("SidebarWidth"); Raise("SidebarLabelVisibility"); Raise("ExpandVisibility"); } }
+        }
+        public GridLength SidebarWidth { get { return new GridLength(_sidebarCollapsed ? 56 : 228); } }
+        public Visibility SidebarLabelVisibility { get { return _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible; } }
+        public Visibility ExpandVisibility { get { return _sidebarCollapsed ? Visibility.Visible : Visibility.Collapsed; } }
 
         public string AppTitle { get { return AppInfo.Name; } }
         public string VersionText { get { return "v" + AppInfo.InformationalVersion; } }
@@ -77,6 +141,8 @@ namespace CleanPC.Pro.Ui
         public RelayCommand DismissErrorCommand { get; private set; }
         public RelayCommand DismissDropCommand { get; private set; }
         public RelayCommand UpdatesCommand { get; private set; }
+        public RelayCommand ToggleSidebarCommand { get; private set; }
+        public RelayCommand SeeWhatGrewCommand { get; private set; }
 
         bool _all;
         public bool AllDrives
@@ -100,27 +166,117 @@ namespace CleanPC.Pro.Ui
                 };
             }
             if (!Drives.Any(d => d.IsSelected) && Drives.Count > 0) Drives[0].IsSelected = true;
-            Cleanup = new CleanupViewModel(this); Large = new LargeFilesViewModel(this); Dups = new DuplicatesViewModel(this); Dev = new DevProjectsViewModel(this);
-            Startup = new StartupViewModel(this); Space = new SpaceViewModel(this); Security = new SecurityViewModel(this); Report = new ReportViewModel(this);
-            Profiles = new ProfilesViewModel(this); Settings = new SettingsViewModel(this);
-            Locks = new LockedViewModel(this); Owners = new OwnersViewModel(this);
-            _tabs.AddRange(new TabViewModel[] { Cleanup, Large, Dups, Dev, Startup, Space, Security, Report, Profiles, Settings, Locks, Owners });
-            RescanCommand = new RelayCommand(() => { var t = Cleanup.ScanAsync(); }, () => AllIdle);
+
+            Cleanup = new CleanupViewModel(this);
+            Growth = new GrowthViewModel(this, path => { Navigate("relocator"); if (Relocator.Items.Count == 0 && Relocator.IsIdle) Relocator.ScanCommand.Execute(null); });
+            Large = new LargeFilesViewModel(this);
+            Dups = new DuplicatesViewModel(this);
+            Dev = new DevProjectsViewModel(this);
+            Relocator = new RelocatorViewModel(this);
+            Startup = new StartupViewModel(this);
+            Space = new SpaceViewModel(this);
+            Security = new SecurityViewModel(this);
+            Report = new ReportViewModel(this);
+            Profiles = new ProfilesViewModel(this);
+            Settings = new SettingsViewModel(this);
+            Locks = new LockedViewModel(this);
+            Owners = new OwnersViewModel(this);
+
+            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Space, Security, Report, Profiles, Settings, Locks, Owners });
+            InitNavigation();
+
+            _sidebarCollapsed = CleanPC.Pro.Settings.Current.SidebarCollapsed;
+            Settings.ModulesChanged = RebuildVisibleNav;
+            Settings.SidebarCollapsedChanged = c => SidebarCollapsed = c;
+            Report.PropertyChanged += (s, e) => { if (e.PropertyName == "Title") RefreshNavBadges(); };
+            Profiles.PropertyChanged += (s, e) => { if (e.PropertyName == "Title") RefreshNavBadges(); };
+            Locks.PropertyChanged += (s, e) => RefreshNavBadges();
+            Cleanup.Targets.CollectionChanged += (s, e) => RefreshNavBadges();
+
+            RescanCommand = new RelayCommand(() => { Navigate("cleanup"); var t = Cleanup.ScanAsync(); }, () => AllIdle);
             StopCommand = new RelayCommand(() => { foreach (var t in _tabs) t.Cancel(); Status = "Stopping..."; });
             DismissErrorCommand = new RelayCommand(() => ErrorBanner = "");
             DismissDropCommand = new RelayCommand(() => SpaceDropBanner = "");
             UpdatesCommand = new RelayCommand(() => { var w = new UpdateWindow { Owner = Application.Current.MainWindow }; w.ShowDialog(); });
+            ToggleSidebarCommand = new RelayCommand(() => { SidebarCollapsed = !SidebarCollapsed; var s = CleanPC.Pro.Settings.Current; s.SidebarCollapsed = SidebarCollapsed; s.Save(); });
+            SeeWhatGrewCommand = new RelayCommand(() => { Navigate("growth"); var t = Growth.RunQuickDropAnalysisAsync(); });
             RelayCommand.ShowErrorHook = e => ShowError(e.Message);
             UpdateLowSpace();
         }
 
-        static IEnumerable<DriveEntry> Drives_Fixed() { return CleanPC.Pro.Drives.Fixed(); }
+        void InitNavigation()
+        {
+            AllNavItems = new List<NavItem>
+            {
+                new NavItem { Id = "cleanup",   LegacyIndex = 0,  Group = "Clean & Monitor",   Title = "Cleanup",              Description = "Regenerable caches, updaters, dev bloat & locked files", IconKey = "IconClean",      ShowDriveBar = true,  CanHide = false, ViewModel = Cleanup,   IsBusyFn = () => Cleanup.IsBusy || Locks.IsBusy, BadgeFn = () => Locks.LockedCount > 0 ? Locks.LockedCount + "!" : (Cleanup.Targets.Count > 0 ? Cleanup.Targets.Count.ToString() : "") },
+                new NavItem { Id = "growth",    LegacyIndex = 11, Group = "Clean & Monitor",   Title = "Space Growth",         Description = "What filled up your drive (24h/7d/30d & snapshot diffs)", IconKey = "IconGrowth",     ShowDriveBar = true,  CanHide = true,  ViewModel = Growth,    IsBusyFn = () => Growth.IsBusy },
+                new NavItem { Id = "space",     LegacyIndex = 5,  Group = "Clean & Monitor",   Title = "Space History",        Description = "Free space chart across runs",                           IconKey = "IconHistory",    ShowDriveBar = false, CanHide = true,  ViewModel = Space,     IsBusyFn = () => Space.IsBusy },
+                new NavItem { Id = "owners",    LegacyIndex = 9,  Group = "Clean & Monitor",   Title = "Who Is Using Space",   Description = "Running programs & likely AppData usage",                IconKey = "IconOwners",     ShowDriveBar = false, CanHide = true,  ViewModel = Owners,    IsBusyFn = () => Owners.IsBusy },
 
+                new NavItem { Id = "startup",   LegacyIndex = 4,  Group = "Apps & Startup",    Title = "Startup Manager",      Description = "Reversible Run keys, startup folders & tasks",           IconKey = "IconStartup",    ShowDriveBar = false, CanHide = true,  ViewModel = Startup,   IsBusyFn = () => Startup.IsBusy },
+
+                new NavItem { Id = "security",  LegacyIndex = 6,  Group = "System & Safety",   Title = "Security Check",       Description = "Read-only heuristics, VirusTotal hash link & extensions",IconKey = "IconSecurity",   ShowDriveBar = false, CanHide = true,  ViewModel = Security,  IsBusyFn = () => Security.IsBusy },
+                new NavItem { Id = "report",    LegacyIndex = 7,  Group = "System & Safety",   Title = "Report & Maintenance", Description = "Virtual disks, shadow copies, AI DBs, DISM & Cleanmgr",  IconKey = "IconReport",     ShowDriveBar = true,  CanHide = true,  ViewModel = Report,    IsBusyFn = () => Report.IsBusy, BadgeFn = () => Report.Items.Count > 0 ? Report.Items.Count.ToString() : "" },
+                new NavItem { Id = "profiles",  LegacyIndex = 8,  Group = "System & Safety",   Title = "Other Profiles",       Description = "Opt-in removal of other Windows accounts",               IconKey = "IconProfiles",   ShowDriveBar = true,  CanHide = true,  ViewModel = Profiles,  IsBusyFn = () => Profiles.IsBusy, BadgeFn = () => Profiles.Rows.Count > 0 ? Profiles.Rows.Count.ToString() : "" },
+
+                new NavItem { Id = "large",     LegacyIndex = 1,  Group = "Tools & Settings",  Title = "Large Files",          Description = "Top biggest files per drive (Recycle Bin only)",         IconKey = "IconLarge",      ShowDriveBar = true,  CanHide = true,  ViewModel = Large,     IsBusyFn = () => Large.IsBusy },
+                new NavItem { Id = "dups",      LegacyIndex = 2,  Group = "Tools & Settings",  Title = "Duplicates",           Description = "SHA-256 duplicate finder (hardlink-aware, Recycle Bin)", IconKey = "IconDuplicates", ShowDriveBar = true,  CanHide = true,  ViewModel = Dups,      IsBusyFn = () => Dups.IsBusy },
+                new NavItem { Id = "dev",       LegacyIndex = 3,  Group = "Tools & Settings",  Title = "Dev Projects",         Description = "Stale node_modules, target, .venv & build folders",      IconKey = "IconDev",        ShowDriveBar = true,  CanHide = true,  ViewModel = Dev,       IsBusyFn = () => Dev.IsBusy },
+                new NavItem { Id = "relocator", LegacyIndex = 12, Group = "Tools & Settings",  Title = "Cache Relocator",      Description = "Move dev caches (pnpm, uv, bun, go, cargo) off C:",      IconKey = "IconRelocate",   ShowDriveBar = false, CanHide = true,  ViewModel = Relocator, IsBusyFn = () => Relocator.IsBusy },
+                new NavItem { Id = "settings",  LegacyIndex = 10, Group = "Tools & Settings",  Title = "Settings & History",   Description = "Modules, scans, theme, font size, exclusions & updates", IconKey = "IconSettings",   ShowDriveBar = false, CanHide = false, ViewModel = Settings,  IsBusyFn = () => Settings.IsBusy },
+            };
+            Settings.RegisterModules(AllNavItems.Select(n => Tuple.Create(n.Id, n.Title, n.Description, n.CanHide)));
+            RebuildVisibleNav();
+            SelectedNav = VisibleNavItems.FirstOrDefault();
+        }
+
+        public void RebuildVisibleNav()
+        {
+            var hidden = new HashSet<string>(CleanPC.Pro.Settings.Current.HiddenModules, StringComparer.OrdinalIgnoreCase);
+            string q = (NavFilter ?? "").Trim().ToLowerInvariant();
+            string keepId = _selectedNav != null ? _selectedNav.Id : "cleanup";
+            VisibleNavItems.Clear();
+            string lastGroup = null;
+            foreach (var item in AllNavItems)
+            {
+                if (item.CanHide && hidden.Contains(item.Id)) continue;
+                if (q.Length > 0 && !item.Title.ToLowerInvariant().Contains(q) && !item.Description.ToLowerInvariant().Contains(q) && !item.Group.ToLowerInvariant().Contains(q)) continue;
+                item.IsGroupFirst = item.Group != lastGroup;
+                lastGroup = item.Group;
+                VisibleNavItems.Add(item);
+            }
+            var cur = VisibleNavItems.FirstOrDefault(x => x.Id == keepId) ?? VisibleNavItems.FirstOrDefault();
+            if (cur != null && cur != _selectedNav) SelectedNav = cur;
+        }
+
+        public void Navigate(string idOrIndex)
+        {
+            if (string.IsNullOrWhiteSpace(idOrIndex)) return;
+            NavItem target = null;
+            int idx;
+            if (int.TryParse(idOrIndex, out idx))
+                target = AllNavItems.FirstOrDefault(n => n.LegacyIndex == idx);
+            else
+                target = AllNavItems.FirstOrDefault(n => string.Equals(n.Id, idOrIndex.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (target == null) return;
+            if (!VisibleNavItems.Contains(target))
+            {
+                NavFilter = "";
+                if (!VisibleNavItems.Contains(target)) return;
+            }
+            SelectedNav = target;
+        }
+
+        public void RefreshNavBadges()
+        {
+            foreach (var n in AllNavItems) n.Refresh();
+        }
+
+        static IEnumerable<DriveEntry> Drives_Fixed() { return CleanPC.Pro.Drives.Fixed(); }
         public IList<string> SelectedDrives { get { return Drives.Where(d => d.IsSelected).Select(d => d.Letter).ToList(); } }
 
-        public void NotifyBusy() { Raise("AnyBusy"); Raise("AllIdle"); CommandManagerInvalidate(); }
+        public void NotifyBusy() { Raise("AnyBusy"); Raise("AllIdle"); RefreshNavBadges(); CommandManagerInvalidate(); }
         static void CommandManagerInvalidate() { System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
-
         public void ShowError(string msg) { ErrorBanner = msg; }
 
         public void RefreshDrives()
@@ -138,11 +294,12 @@ namespace CleanPC.Pro.Ui
 
         public void UpdateLowSpace()
         {
-            var low = Drives.Where(d => d.IsSelected && d.Free >= 0 && d.Free < 5L * 1073741824).ToList();
-            LowSpaceBanner = low.Count == 0 ? "" : "Low free space: " + string.Join(", ", low.Select(d => d.Letter + " has only " + Fmt.Size(d.Free) + " free")) + ". Cleaning can help, but consider moving large files off the drive too.";
+            double warnBytes = CleanPC.Pro.Settings.Current.LowSpaceWarnGB * 1073741824.0;
+            var low = Drives.Where(d => d.IsSelected && d.Free >= 0 && d.Free < warnBytes).ToList();
+            LowSpaceBanner = low.Count == 0 ? "" : "Low free space: " + string.Join(", ", low.Select(d => d.Letter + " has only " + Fmt.Size(d.Free) + " free")) + ". Cleaning can help, or use Space Growth / Cache Relocator to move large caches off C:.";
         }
 
-        /// <summary>Called once from the window: record free space, compare with the previous run, consume the old-installer marker, first scan.</summary>
+        /// <summary>Called once from the window: record free space, compare with the previous run, consume old-installer marker, first scan.</summary>
         public void Start()
         {
             try
@@ -160,6 +317,16 @@ namespace CleanPC.Pro.Ui
             }
             catch (Exception e) { Log.Error("start marker", e); }
             var t = Cleanup.ScanAsync();
+            if (CleanPC.Pro.Settings.Current.AutoDailySnapshot)
+            {
+                var drives = SelectedDrives.ToList();
+                int retain = CleanPC.Pro.Settings.Current.SnapshotRetention;
+                Task.Run(() =>
+                {
+                    try { FolderSnapshotStore.MaybeCaptureAutoDaily(drives, retain, CancellationToken.None); }
+                    catch (Exception e) { Log.Error("auto snapshot", e); }
+                });
+            }
         }
     }
 }

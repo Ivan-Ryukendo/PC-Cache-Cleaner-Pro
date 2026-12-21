@@ -1,0 +1,43 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.ReportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*" MinHeight="120"/>
+            <RowDefinition Height="3*" MinHeight="170"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Information only. Big virtual disks (WSL/Docker/Application Guard/WSA), shadow copies / System Restore and installed Node versions are NEVER deleted by this tool - the last column says how to deal with them yourself. Filled by the Cleanup scan." Style="{StaticResource Dim}" Margin="0,0,0,8"/>
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Items}" RowStyle="{StaticResource ExplainedRowStyle}" AutomationProperties.Name="Report only items" Margin="0,0,0,8">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Item" Width="2*" MinWidth="150" SortMemberPath="Name"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Location" Width="2*" MinWidth="140" SortMemberPath="PathsText"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding PathsText}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="How to deal with it (shown as text, never executed)" Width="4*" MinWidth="260" SortMemberPath="Note"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Note}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Border Grid.Row="2" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushX}" CornerRadius="6" Padding="12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Windows maintenance (each button explains what it does and asks first)" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button Content="DISM component cleanup..." Command="{Binding DismCommand}" Margin="0,0,8,6" ToolTip="dism.exe /Online /Cleanup-Image /StartComponentCleanup"/>
+                        <Button Content="Open Storage Sense settings..." Command="{Binding StorageSenseCommand}" Margin="0,0,8,6"/>
+                        <Button Content="Open Disk Cleanup (cleanmgr)..." Command="{Binding CleanMgrCommand}" Margin="0,0,8,6"/>
+                    </WrapPanel>
+                    <TextBlock Text="Shadow storage cap - command shown for you to run yourself in an admin console (this tool never runs it):" Style="{StaticResource Dim}" Margin="0,4,0,4"/>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding ShadowCapText, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,0,8,0" AutomationProperties.Name="Shadow storage command"/>
+                        <Button Grid.Column="1" Content="Copy" Command="{Binding CopyCommand}" CommandParameter="{Binding ShadowCapText}" Margin="0"/>
+                    </Grid>
+                    <TextBlock Text="Output" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                    <TextBox Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" Height="110" FontFamily="Consolas" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Maintenance output"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>
