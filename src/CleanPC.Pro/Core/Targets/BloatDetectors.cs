@@ -25,7 +25,20 @@ namespace CleanPC.Pro
         static HashSet<string> RunningNamesLower()
         {
             var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try { foreach (var p in Process.GetProcesses()) { try { s.Add(p.ProcessName); } catch { } finally { p.Dispose(); } } } catch { }
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    try
+                    {
+                        string norm = Regex.Replace(p.ProcessName.ToLowerInvariant(), @"[^a-z0-9]", "");
+                        if (norm.Length >= 4) s.Add(norm);
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch { }
             return s;
         }
 
@@ -58,10 +71,10 @@ namespace CleanPC.Pro
             if (string.IsNullOrEmpty(token)) return false;
             string norm = Regex.Replace(token.ToLowerInvariant(), @"[^a-z0-9]", "");
             if (norm.Length < 4) return false;
-            foreach (var r in runningNames)
+            if (runningNames.Contains(norm)) return true;
+            foreach (var rn in runningNames)
             {
-                string rn = Regex.Replace(r.ToLowerInvariant(), @"[^a-z0-9]", "");
-                if (rn.Length >= 4 && (rn == norm || rn.Contains(norm) || norm.Contains(rn))) return true;
+                if (rn.Contains(norm) || norm.Contains(rn)) return true;
             }
             return false;
         }

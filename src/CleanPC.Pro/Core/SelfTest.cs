@@ -53,6 +53,7 @@ namespace CleanPC.Pro
             Section("OldDownloadsScanner age & installed-app hint (Phase 6)", () => OldDownloadsTests(dir));
             Section("PackageUpdater winget/scoop parsers & safety (Phase 6)", () => PackageUpdaterTests());
             Section("HealthAlertScheduler alert evaluation (Phase 6)", () => HealthAlertTests());
+            Section("VolumeIndex, MFT/USN parsers, hardlinks, zero-disk & AppIconCache (Phase 7)", () => Phase7IndexAndIconsTests(dir));
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

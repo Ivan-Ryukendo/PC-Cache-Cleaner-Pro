@@ -10,7 +10,7 @@ namespace CleanPC.Pro
     public static class AppInfo
     {
         public const string Name = "PC Cache Cleaner Pro";
-        public const string Version = "1.8.0";
+        public const string Version = "1.9.0";
         public const string ProRepo = "Ivan-Ryukendo/PC-Cache-Cleaner-Pro";
         public const string StandardRepo = "Ivan-Ryukendo/PC-Cache-Cleaner";
         public const string ProAsset = "CleanPC-Pro.exe";

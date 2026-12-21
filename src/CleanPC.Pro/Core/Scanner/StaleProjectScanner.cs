@@ -87,9 +87,28 @@ namespace CleanPC.Pro
         {
             var res = new List<StaleProject>();
             DateTime cut = DateTime.Now.AddDays(-staleDays);
+            uint cutSec = VolumeIndex.DateTimeUtcToUnixSec(cut.ToUniversalTime());
+            bool hasExcl = CleanGuard.HasExclusions;
             int dirs = 0;
+
             foreach (var root in roots)
             {
+                if (ct.IsCancellationRequested) return res;
+                string norm = VolumeIndexCache.NormalizeRoot(root);
+                if (VolumeIndexCache.IsDriveRoot(norm))
+                {
+                    VolumeIndex idx = null;
+                    try { idx = VolumeIndexCache.GetOrBuild(norm, false, prog, ct); }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                    if (idx != null)
+                    {
+                        if (prog != null) prog.Report("Dev projects on " + norm + " (from index)...");
+                        ScanFromIndex(idx, cutSec, hasExcl, res, ct);
+                        continue;
+                    }
+                }
+
                 var st = new Stack<string>(); st.Push(root);
                 while (st.Count > 0)
                 {
@@ -109,7 +128,7 @@ namespace CleanPC.Pro
                                 if (ArtifactNames.Contains(ln))
                                 {
                                     string kind = Classify(cur, d.Name);
-                                    if (kind != null && !CleanGuard.IsExcluded(d.FullName))
+                                    if (kind != null && (!hasExcl || !CleanGuard.IsExcluded(d.FullName)))
                                     {
                                         string why;
                                         if (!CleanGuard.Check(d.FullName, true, out why)) continue;
@@ -122,7 +141,7 @@ namespace CleanPC.Pro
                                     }
                                     continue;     // never descend into artifact folders
                                 }
-                                if (Skip.Contains(ln) || CleanGuard.IsExcluded(d.FullName)) continue;
+                                if (Skip.Contains(ln) || (hasExcl && CleanGuard.IsExcluded(d.FullName))) continue;
                                 st.Push(d.FullName);
                             }
                             catch { }
@@ -132,6 +151,139 @@ namespace CleanPC.Pro
                 }
             }
             return res.OrderByDescending(r => r.Size).ToList();
+        }
+
+        static bool HasChildFile(VolumeIndex idx, int dirIdx, string fileName)
+        {
+            int ch = idx.FirstChild[dirIdx];
+            while (ch >= 0)
+            {
+                if (!idx.IsDeleted(ch) && !idx.IsDir(ch) && idx.NameEqualsIgnoreCase(ch, fileName))
+                    return true;
+                ch = idx.NextSibling[ch];
+            }
+            return false;
+        }
+
+        static string ClassifyFromIndex(VolumeIndex idx, int parentIdx, int artIdx, string lowerName)
+        {
+            switch (lowerName)
+            {
+                case "node_modules": return HasChildFile(idx, parentIdx, "package.json") ? "node_modules" : null;
+                case "target": return HasChildFile(idx, parentIdx, "Cargo.toml") ? "Rust target" : (HasChildFile(idx, parentIdx, "pom.xml") ? "Maven target" : null);
+                case ".venv": case "venv": return HasChildFile(idx, artIdx, "pyvenv.cfg") ? "Python venv" : null;
+                case "__pycache__": return "__pycache__";
+                case ".gradle":
+                    return (HasChildFile(idx, parentIdx, "build.gradle") || HasChildFile(idx, parentIdx, "build.gradle.kts") ||
+                            HasChildFile(idx, parentIdx, "settings.gradle") || HasChildFile(idx, parentIdx, "settings.gradle.kts"))
+                        ? "Gradle project cache" : null;
+                case "build":
+                    return (HasChildFile(idx, parentIdx, "build.gradle") || HasChildFile(idx, parentIdx, "build.gradle.kts") ||
+                            HasChildFile(idx, parentIdx, "CMakeLists.txt") || HasChildFile(idx, parentIdx, "setup.py") ||
+                            HasChildFile(idx, parentIdx, "pyproject.toml"))
+                        ? "build output" : null;
+            }
+            return null;
+        }
+
+        static uint LastActivitySecFromIndex(VolumeIndex idx, int projectIdx, int artIdx)
+        {
+            uint best = 0;
+            int ch = idx.FirstChild[projectIdx];
+            while (ch >= 0)
+            {
+                if (ch != artIdx && !idx.IsDeleted(ch))
+                {
+                    if (idx.IsDir(ch))
+                    {
+                        string name = idx.GetName(ch);
+                        if (name.Equals(".git", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int gch = idx.FirstChild[ch];
+                            while (gch >= 0)
+                            {
+                                if (!idx.IsDeleted(gch) && !idx.IsDir(gch))
+                                {
+                                    if (idx.NameEqualsIgnoreCase(gch, "index") || idx.NameEqualsIgnoreCase(gch, "HEAD") || idx.NameEqualsIgnoreCase(gch, "FETCH_HEAD"))
+                                    {
+                                        if (idx.ModTimeSec[gch] > best) best = idx.ModTimeSec[gch];
+                                    }
+                                }
+                                gch = idx.NextSibling[gch];
+                            }
+                        }
+                        else if (!ArtifactNames.Contains(name))
+                        {
+                            if (idx.ModTimeSec[ch] > best) best = idx.ModTimeSec[ch];
+                        }
+                    }
+                    else
+                    {
+                        if (idx.ModTimeSec[ch] > best) best = idx.ModTimeSec[ch];
+                    }
+                }
+                ch = idx.NextSibling[ch];
+            }
+            return best == 0 ? idx.ModTimeSec[artIdx] : best;
+        }
+
+        static void ScanFromIndex(VolumeIndex idx, uint cutSec, bool hasExcl, List<StaleProject> res, CancellationToken ct)
+        {
+            lock (idx.SyncRoot)
+            {
+                var stack = new Stack<int>(128);
+                stack.Push(idx.RootIdx);
+                while (stack.Count > 0)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    int cur = stack.Pop();
+                    int ch = idx.FirstChild[cur];
+                    while (ch >= 0)
+                    {
+                        byte f = idx.Flags[ch];
+                        if ((f & (byte)VolumeEntryFlags.IsDir) != 0 && (f & (byte)(VolumeEntryFlags.IsDeleted | VolumeEntryFlags.IsReparse)) == 0)
+                        {
+                            string name = idx.GetName(ch);
+                            string ln = name.ToLowerInvariant();
+                            if (ArtifactNames.Contains(ln))
+                            {
+                                string kind = ClassifyFromIndex(idx, cur, ch, ln);
+                                if (kind != null)
+                                {
+                                    long size = idx.LogicalSize[ch];
+                                    if (size > 0)
+                                    {
+                                        uint lastSec = LastActivitySecFromIndex(idx, cur, ch);
+                                        if (lastSec > 0 && lastSec < cutSec)
+                                        {
+                                            string artPath = idx.BuildPath(ch);
+                                            string why;
+                                            if ((!hasExcl || !CleanGuard.IsExcluded(artPath)) && CleanGuard.Check(artPath, true, out why))
+                                            {
+                                                DateTime lastLocal = VolumeIndex.UnixSecToLocalDateTime(lastSec);
+                                                res.Add(new StaleProject
+                                                {
+                                                    Path = artPath,
+                                                    Project = idx.BuildPath(cur),
+                                                    Kind = kind,
+                                                    Size = size,
+                                                    LastActive = lastLocal,
+                                                    IdleDays = (int)Math.Max(0, (DateTime.Now - lastLocal).TotalDays)
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else if (!Skip.Contains(ln) && (!hasExcl || !CleanGuard.IsExcluded(idx.BuildPath(ch))))
+                            {
+                                stack.Push(ch);
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                }
+            }
         }
     }
 }

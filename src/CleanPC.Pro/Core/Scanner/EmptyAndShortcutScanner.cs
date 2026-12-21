@@ -72,6 +72,13 @@ namespace CleanPC.Pro
             string rootNorm = NormalizeForCompare(rootPath);
             if (rootOpen == null || rootNorm == null) return results;
 
+            var warm = VolumeIndexCache.TryGetWarmForPath(rootNorm);
+            if (warm != null)
+            {
+                var fast = TryScanEmptyDirsFromIndex(warm, rootNorm, ct);
+                if (fast != null) return fast;
+            }
+
             try
             {
                 var rootInfo = new DirectoryInfo(rootOpen);
@@ -106,61 +113,56 @@ namespace CleanPC.Pro
                     continue;
                 }
 
-                // If any file exists in this folder, it cannot be empty.
-                bool hasFile = false;
-                try
-                {
-                    using (var fe = di.EnumerateFiles().GetEnumerator())
-                    {
-                        if (fe.MoveNext()) hasFile = true;
-                    }
-                }
-                catch
-                {
-                    node.HasNonEmptyContent = true;
-                    continue;
-                }
-                if (hasFile) node.HasNonEmptyContent = true;
-
-                List<DirectoryInfo> subDirs;
-                try
-                {
-                    subDirs = di.EnumerateDirectories().ToList();
-                }
+                // Single-pass directory enumeration (replaces separate EnumerateFiles + EnumerateDirectories)
+                IEnumerable<FileSystemInfo> entries;
+                try { entries = di.EnumerateFileSystemInfos(); }
                 catch
                 {
                     node.HasNonEmptyContent = true;
                     continue;
                 }
 
-                node.DirectSubdirCount = subDirs.Count;
-                foreach (var sub in subDirs)
+                int subDirCount = 0;
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    bool skipSub = false;
-                    try
+                    foreach (var entry in entries)
                     {
-                        if (CleanGuard.IsReparse(sub)) skipSub = true;
-                        else if (ShouldSkipDir(sub.FullName)) skipSub = true;
-                    }
-                    catch { skipSub = true; }
+                        ct.ThrowIfCancellationRequested();
+                        if ((entry.Attributes & FileAttributes.Directory) == 0)
+                        {
+                            node.HasNonEmptyContent = true;
+                            continue;
+                        }
+                        subDirCount++;
+                        bool skipSub = false;
+                        try
+                        {
+                            if (CleanGuard.IsReparse(entry)) skipSub = true;
+                            else if (ShouldSkipDir(entry.FullName)) skipSub = true;
+                        }
+                        catch { skipSub = true; }
 
-                    if (skipSub)
-                    {
-                        // Conservatively treat skipped/protected children as non-empty so parent is never removed.
-                        node.HasNonEmptyContent = true;
-                        continue;
-                    }
+                        if (skipSub)
+                        {
+                            node.HasNonEmptyContent = true;
+                            continue;
+                        }
 
-                    var child = new DirNode
-                    {
-                        FullPath = sub.FullName,
-                        NormPath = NormalizeForCompare(sub.FullName),
-                        Parent = node
-                    };
-                    node.PendingChildren++;
-                    stack.Push(child);
+                        var child = new DirNode
+                        {
+                            FullPath = entry.FullName,
+                            NormPath = NormalizeForCompare(entry.FullName),
+                            Parent = node
+                        };
+                        node.PendingChildren++;
+                        stack.Push(child);
+                    }
                 }
+                catch
+                {
+                    node.HasNonEmptyContent = true;
+                }
+                node.DirectSubdirCount = subDirCount;
             }
 
             // Bottom-up propagation: deepest directories first.
@@ -208,6 +210,93 @@ namespace CleanPC.Pro
             }
 
             // Deepest first so child folders are always listed and recycled before parent folders.
+            return results.OrderByDescending(r => r.Path.Length).ThenBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        static List<EmptyOrShortcutItem> TryScanEmptyDirsFromIndex(VolumeIndex idx, string rootNorm, CancellationToken ct)
+        {
+            var results = new List<EmptyOrShortcutItem>();
+            lock (idx.SyncRoot)
+            {
+                int rootEntry = idx.ResolvePathToIndex(rootNorm);
+                if (rootEntry < 0 || !idx.IsDir(rootEntry) || idx.IsReparse(rootEntry)) return null;
+
+                var order = new List<int>(256);
+                var hasNonEmpty = new Dictionary<int, bool>(256);
+                var directSubdirs = new Dictionary<int, int>(256);
+                var stack = new Stack<int>(128);
+                stack.Push(rootEntry);
+
+                while (stack.Count > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int d = stack.Pop();
+                    order.Add(d);
+                    bool nonEmpty = false;
+                    int subCount = 0;
+
+                    int ch = idx.FirstChild[d];
+                    while (ch >= 0)
+                    {
+                        if (!idx.IsDeleted(ch))
+                        {
+                            if (!idx.IsDir(ch))
+                            {
+                                nonEmpty = true;
+                            }
+                            else
+                            {
+                                subCount++;
+                                if (idx.IsReparse(ch) || ShouldSkipDir(idx.BuildPath(ch)))
+                                    nonEmpty = true;
+                                else
+                                    stack.Push(ch);
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                    if (idx.DirAliasMap != null && idx.DirAliasMap.ContainsKey(d)) nonEmpty = true;
+                    hasNonEmpty[d] = nonEmpty;
+                    directSubdirs[d] = subCount;
+                }
+
+                for (int i = order.Count - 1; i >= 0; i--)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int d = order[i];
+                    bool isNonEmpty = hasNonEmpty[d];
+                    if (d != rootEntry && isNonEmpty)
+                    {
+                        int p = idx.ParentIdx[d];
+                        if (hasNonEmpty.ContainsKey(p)) hasNonEmpty[p] = true;
+                    }
+                    if (isNonEmpty || d == rootEntry) continue;
+                    string norm = NormalizeForCompare(idx.BuildPath(d));
+                    if (string.IsNullOrEmpty(norm) || norm.Length <= 3 || ShouldSkipDir(norm)) continue;
+
+                    string leaf = Path.GetFileName(norm);
+                    bool onlyEmptySubs = directSubdirs[d] > 0;
+                    results.Add(new EmptyOrShortcutItem
+                    {
+                        IsChecked = false,
+                        Kind = "Empty Folder",
+                        Name = string.IsNullOrEmpty(leaf) ? norm : leaf,
+                        Path = norm,
+                        TargetPath = "—",
+                        Reason = onlyEmptySubs ? "Contains only empty subfolder(s)" : "No files or subfolders",
+                        RiskText = "Review",
+                        TooltipTitle = (string.IsNullOrEmpty(leaf) ? norm : leaf) + " (Empty Folder)",
+                        TooltipWhat = onlyEmptySubs
+                            ? "Folder containing no files — only empty subfolder(s) underneath it."
+                            : "Completely empty directory with no files or subfolders inside.",
+                        TooltipImpact = "Moved to the Recycle Bin only (never permanently deleted). Some apps expect empty placeholder folders and will recreate them if needed.",
+                        TooltipRecommendation = onlyEmptySubs
+                            ? "Review before ticking. If removing parent + children, keep both checked; children are recycled first so each folder is re-verified empty."
+                            : "Review before ticking. Safe to recycle if left behind by an old project or uninstalled tool.",
+                        TooltipPaths = norm
+                    });
+                }
+            }
             return results.OrderByDescending(r => r.Path.Length).ThenBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

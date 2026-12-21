@@ -30,7 +30,14 @@
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to send this file to the Recycle Bin"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="File" Width="2*" MinWidth="160" SortMemberPath="Name">
-                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                           ui:AppIcon.Item="{Binding}"/>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -84,7 +91,14 @@
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="File" Width="2*" MinWidth="180" SortMemberPath="Name">
-                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                           ui:AppIcon.Item="{Binding}"/>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Style="{StaticResource Trim}"/>
+                                </StackPanel>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="92" SortMemberPath="RiskText">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate>

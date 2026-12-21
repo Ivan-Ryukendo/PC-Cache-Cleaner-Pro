@@ -1,4 +1,4 @@
-PC Cache Cleaner Pro 1.8.0
+PC Cache Cleaner Pro 1.9.0
 ===========================
 
 One file: CleanPC-Pro.exe. Nothing to install (uses .NET Framework 4.8, built into Windows 10/11).
@@ -48,7 +48,15 @@ COMMAND LINE (no window)
   CleanPC-Pro.exe --dryrun [--drives C,D | --all-drives]
   CleanPC-Pro.exe --auto --safe [--drives C]      deletes the pre-ticked safe items only
   CleanPC-Pro.exe --selftest                      built-in tests in throwaway folders/keys
+  CleanPC-Pro.exe --bench-index [C]               read-only VolumeIndex speed & RAM benchmark
   CleanPC-Pro.exe --tab <index|slug>              open directly on a specific sidebar view
+
+PERFORMANCE & ICONS (v1.9.0)
+  - Shared compact in-memory VolumeIndex ("Scan Once, Query Everywhere") with parallel NTFS MFT
+    reading, live USN Change Journal delta sync, automatic 10-minute idle eviction, zero on-disk
+    index database, and a one-click "Release RAM" button in Disk Analyzer.
+  - Real installed app, UWP/MSIX logo, executable, and shell file-type icons across all modules.
+  - Hidden sidebar scrollbar (smooth mouse-wheel scrolling stays active) and sleek thin scrollbars.
 
 FILES IT WRITES
   CleanPC-Pro-log.txt (next to the exe; previous run kept as .old)

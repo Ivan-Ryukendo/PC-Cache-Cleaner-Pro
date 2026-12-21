@@ -35,6 +35,13 @@ namespace CleanPC.Pro
         /// </summary>
         public static SizeStats DirSizeEx(string path, bool checkHardlinks, CancellationToken ct, Action<string> current)
         {
+            var warm = VolumeIndexCache.TryGetWarmForPath(path);
+            if (warm != null)
+            {
+                bool allResolved;
+                var fast = warm.MeasurePaths(new[] { path }, checkHardlinks, ct, out allResolved);
+                if (allResolved) return fast;
+            }
             var stats = new SizeStats();
             Dictionary<string, long[]> inodes = checkHardlinks ? new Dictionary<string, long[]>(StringComparer.Ordinal) : null;
             try
@@ -137,10 +144,36 @@ namespace CleanPC.Pro
         /// <summary>Measures multiple paths together so hardlinks spanning sibling paths of one target are counted accurately.</summary>
         public static SizeStats MultiSizeEx(IEnumerable<string> paths, bool checkHardlinks, CancellationToken ct, Action<string> current)
         {
+            var pathList = paths as IList<string> ?? new List<string>(paths);
+            if (pathList.Count == 0) return new SizeStats();
+            if (pathList.Count > 0 && pathList[0] != null && pathList[0].Length >= 2 && pathList[0][1] == ':')
+            {
+                char drv = char.ToUpperInvariant(pathList[0][0]);
+                bool sameDrive = true;
+                for (int i = 1; i < pathList.Count; i++)
+                {
+                    if (string.IsNullOrEmpty(pathList[i]) || pathList[i].Length < 2 || pathList[i][1] != ':' || char.ToUpperInvariant(pathList[i][0]) != drv)
+                    {
+                        sameDrive = false;
+                        break;
+                    }
+                }
+                if (sameDrive)
+                {
+                    var warm = VolumeIndexCache.TryGetWarm(drv);
+                    if (warm != null)
+                    {
+                        bool allResolved;
+                        var fast = warm.MeasurePaths(pathList, checkHardlinks, ct, out allResolved);
+                        if (allResolved) return fast;
+                    }
+                }
+            }
+
             if (!checkHardlinks)
             {
                 var tot = new SizeStats();
-                foreach (var p in paths)
+                foreach (var p in pathList)
                 {
                     var s = DirSizeEx(p, false, ct, current);
                     tot.LogicalBytes += s.LogicalBytes;
@@ -151,7 +184,7 @@ namespace CleanPC.Pro
             }
             var stats = new SizeStats();
             var inodes = new Dictionary<string, long[]>(StringComparer.Ordinal);
-            foreach (var p in paths)
+            foreach (var p in pathList)
             {
                 if (ct.IsCancellationRequested) break;
                 try
@@ -228,6 +261,7 @@ namespace CleanPC.Pro
                 foreach (FileSystemInfo k in di.GetFileSystemInfos()) freed += DeleteEntry(k, skips, checkHardlinks);
             }
             catch (Exception e) { skips.Add("SKIP " + root + ": " + e.Message); }
+            VolumeIndexCache.MarkDirty(root);
             return freed;
         }
 
@@ -243,6 +277,7 @@ namespace CleanPC.Pro
                 if (di.Exists && !IsReparse(di)) di.Delete(false);
             }
             catch (Exception e) { skips.Add("SKIP " + path + ": " + e.Message); }
+            VolumeIndexCache.MarkDirty(path);
             return freed;
         }
 
@@ -268,6 +303,7 @@ namespace CleanPC.Pro
                     }
                     if ((fi.Attributes & FileAttributes.ReadOnly) != 0) fi.Attributes = FileAttributes.Normal;
                     fi.Delete();
+                    VolumeIndexCache.MarkDirty(p);
                     if (freesSpace) freed += len;
                 }
                 catch (Exception e) { Skip.File(skips, p, e, len); }
@@ -333,7 +369,9 @@ namespace CleanPC.Pro
                 if (IsReparse(fi)) return "reparse point (not touched)";
             }
             catch (Exception e) { return e.Message; }
-            return Native.RecycleOne(path);
+            string err = Native.RecycleOne(path);
+            if (err == null) VolumeIndexCache.MarkDirty(path);
+            return err;
         }
     }
 }

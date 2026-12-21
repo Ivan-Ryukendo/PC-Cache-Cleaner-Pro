@@ -89,7 +89,19 @@ namespace CleanPC.Pro
             Action<string, IEnumerable<string>, string, long> addRep = (name, paths, note, size) =>
                 Rep.Add(new Target { Name = name, Category = "Report", Paths = paths.ToList(), Kind = TargetKind.Report, Note = note, Drive = "", Size = size });
 
-            // 1) background junk walk: one task per drive, in parallel
+            // 0) pre-warm the shared compact VolumeIndex ONCE per selected drive so Walk, Sweep, and MultiSizeEx run in milliseconds
+            if (drives.Count > 0)
+            {
+                prog.Report("Building fast drive index...");
+                Parallel.ForEach(drives, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(drives.Count, 2)), CancellationToken = ct }, dv =>
+                {
+                    try { VolumeIndexCache.GetOrBuild(dv + "\\", false, prog, ct); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception e) { Log.Error("index warm " + dv, e); }
+                });
+            }
+
+            // 1) background junk walk: one task per drive, in parallel (reads warm VolumeIndex in ~15 ms when available)
             var walkers = new List<DriveWorker>(); var tasks = new List<Task>();
             if (drives.Count > 0)
             {

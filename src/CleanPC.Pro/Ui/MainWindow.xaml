@@ -156,6 +156,8 @@
                 <ListBox x:Name="SidebarList" ItemsSource="{Binding VisibleNavItems}" SelectedItem="{Binding SelectedNav, Mode=TwoWay}"
                          ItemContainerStyle="{StaticResource SidebarItemStyle}" Background="Transparent" BorderThickness="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                         ScrollViewer.CanContentScroll="False"
                          AutomationProperties.Name="Navigation sections"/>
             </DockPanel>
         </Border>

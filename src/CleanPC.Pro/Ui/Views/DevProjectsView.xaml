@@ -28,7 +28,14 @@
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Kind" Width="Auto" MinWidth="110" SortMemberPath="Kind">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Kind}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                   ui:AppIcon.Item="{Binding}"/>
+                            <TextBlock Text="{Binding Kind}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>

@@ -201,7 +201,12 @@ namespace CleanPC.Pro.Ui
                 }, ct);
                 foreach (var r in rows) Rows.Add(r);
                 Summary = rows.Count + " program(s) found; measuring their folders...";
-                await Task.Run(() => StorageOwners.SizeAll(rows, ct, prog, null), ct);
+                var disp = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+                await Task.Run(() => StorageOwners.SizeAll(rows, ct, prog, row =>
+                {
+                    if (disp != null) disp.BeginInvoke(new Action(() => row.Recalc()));
+                }), ct);
+                foreach (var r in rows) r.Recalc();
                 var sorted = rows.OrderByDescending(r => r.Total).ToList();
                 Rows.Clear(); foreach (var r in sorted) Rows.Add(r);
                 Summary = sorted.Count + " running program(s), " + Fmt.Size(sorted.Sum(r => r.Total)) + " in their install and likely data folders." + (ct.IsCancellationRequested ? "  Stopped early: sizes may be partial." : "");

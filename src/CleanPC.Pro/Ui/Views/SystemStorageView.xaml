@@ -429,7 +429,12 @@
                                 <DataGridTemplateColumn Header="Name" Width="1.2*" MinWidth="140" SortMemberPath="Name">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource Trim}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                                       ui:AppIcon.Item="{Binding}"/>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Style="{StaticResource Trim}"/>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

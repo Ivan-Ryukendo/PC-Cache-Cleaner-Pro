@@ -27,6 +27,8 @@ namespace CleanPC.Pro
 
         static string[] _exclusions = new string[0];
 
+        public static bool HasExclusions { get { return _exclusions.Length > 0; } }
+
         public static void SetExclusions(IEnumerable<string> paths)
         {
             var l = new List<string>();
@@ -41,10 +43,11 @@ namespace CleanPC.Pro
 
         public static bool IsExcluded(string path)
         {
-            if (string.IsNullOrEmpty(path)) return false;
+            var excl = _exclusions;
+            if (excl.Length == 0 || string.IsNullOrEmpty(path)) return false;
             string n;
             try { n = Path.GetFullPath(path).TrimEnd('\\'); } catch { return false; }
-            foreach (var e in _exclusions)
+            foreach (var e in excl)
                 if (n.Equals(e, StringComparison.OrdinalIgnoreCase) || n.StartsWith(e + "\\", StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }

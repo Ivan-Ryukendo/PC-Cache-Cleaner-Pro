@@ -30,7 +30,7 @@ namespace CleanPC.Pro
                     case TargetKind.RecycleBin:
                         {
                             int rc = Native.EmptyRecycleBin(t.Drive + "\\");
-                            if (rc == 0 || unchecked((uint)rc) == 0x8000FFFF || rc == 1) freed = t.Size;   // S_OK (also returned when already empty)
+                            if (rc == 0 || unchecked((uint)rc) == 0x8000FFFF || rc == 1) { freed = t.Size; VolumeIndexCache.MarkDirty(t.Drive + "\\"); }   // S_OK (also returned when already empty)
                             else skips.Add("SKIP Recycle Bin " + t.Drive + ": error 0x" + rc.ToString("X"));
                             break;
                         }
@@ -38,6 +38,7 @@ namespace CleanPC.Pro
                     case TargetKind.RemoveDirs: foreach (var p in t.Paths) freed += CleanOps.DeleteTree(p, skips, t.CheckHardlinks); break;
                     default: foreach (var p in t.Paths) freed += CleanOps.DeleteContents(p, skips, t.CheckHardlinks); break;
                 }
+                if (!string.IsNullOrEmpty(t.Drive)) VolumeIndexCache.MarkDirty(t.Drive);
             }
             finally
             {

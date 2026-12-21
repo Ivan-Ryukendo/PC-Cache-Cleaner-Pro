@@ -1,6 +1,8 @@
 # Dot-source before building:  . .\env.ps1
-# Keeps the whole toolchain and every cache on drive F: (nothing on C:). Session-level only.
-$global:ProDevRoot = 'F:\Dev'
+# Repo now lives at E:\Ivan\Public\Creative Stuff\Ai\Coding\PC-Cache-Cleaner-Pro.
+# Keeps the .NET SDK, NuGet caches, and build TEMP on drive F: (nothing on C:). Session-level only.
+$global:ProDevRoot        = 'F:\Dev'
+$global:ProToolsRoot      = 'F:\Dev\tools'
 $env:DOTNET_ROOT          = 'F:\Dev\tools\dotnet'
 $env:DOTNET_CLI_HOME      = 'F:\Dev\tools\dotnet-home'
 $env:NUGET_PACKAGES       = 'F:\Dev\tools\nuget\packages'

@@ -42,7 +42,14 @@
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to delete this item"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Item" Width="2*" MinWidth="200" SortMemberPath="Name">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                   ui:AppIcon.Item="{Binding}"/>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
@@ -88,7 +95,14 @@
                 <DataGrid Grid.Row="1" ItemsSource="{Binding Holders}" MaxHeight="100" MinHeight="56" AutomationProperties.Name="Programs holding locked files">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Program" Width="3*" MinWidth="110" SortMemberPath="Name">
-                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource Trim}" ToolTip="{Binding PathText}"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding PathText, Mode=OneWay}" Foreground="{DynamicResource TextDimBrush}"/></TextBlock></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                           ui:AppIcon.Item="{Binding}"/>
+                                    <TextBlock Style="{StaticResource Trim}" VerticalAlignment="Center" ToolTip="{Binding PathText}"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding PathText, Mode=OneWay}" Foreground="{DynamicResource TextDimBrush}"/></TextBlock>
+                                </StackPanel>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="PID" Width="Auto" MinWidth="56" SortMemberPath="Pid">
                             <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Pid}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>

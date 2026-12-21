@@ -39,8 +39,25 @@ namespace CleanPC.Pro
         public static List<FileRow> Scan(IList<string> roots, int topN, IProgress<string> prog, CancellationToken ct)
         {
             var all = new List<FileRow>();
+            if (topN <= 0) return all;
             foreach (var d in roots)
             {
+                if (ct.IsCancellationRequested) break;
+                string norm = VolumeIndexCache.NormalizeRoot(d);
+                if (VolumeIndexCache.IsDriveRoot(norm))
+                {
+                    VolumeIndex idx = null;
+                    try { idx = VolumeIndexCache.GetOrBuild(norm, false, prog, ct); }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                    if (idx != null)
+                    {
+                        if (prog != null) prog.Report("Large files " + d + " (from index)...");
+                        all.AddRange(ScanFromIndex(idx, topN, ct));
+                        continue;
+                    }
+                }
+
                 var heap = new SortedList<long, List<FileRow>>();    // ascending by size
                 int count = 0; long minKept = 0;
                 var st = new Stack<string>(); st.Push(d.EndsWith("\\") ? d : d + "\\");
@@ -91,6 +108,79 @@ namespace CleanPC.Pro
                 foreach (var kv in heap) all.AddRange(kv.Value);
             }
             return all.OrderByDescending(f => f.Size).ToList();
+        }
+
+        static List<FileRow> ScanFromIndex(VolumeIndex idx, int topN, CancellationToken ct)
+        {
+            var heap = new SortedList<long, List<int>>();
+            int count = 0;
+            long minKept = 0;
+            bool hasExcl = CleanGuard.HasExclusions;
+
+            lock (idx.SyncRoot)
+            {
+                var stack = new Stack<int>(128);
+                stack.Push(idx.RootIdx);
+                while (stack.Count > 0)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    int d = stack.Pop();
+                    bool atRoot = d == idx.RootIdx;
+                    int ch = idx.FirstChild[d];
+                    while (ch >= 0)
+                    {
+                        byte f = idx.Flags[ch];
+                        if ((f & (byte)(VolumeEntryFlags.IsDeleted | VolumeEntryFlags.IsReparse)) == 0)
+                        {
+                            if ((f & (byte)VolumeEntryFlags.IsDir) != 0)
+                            {
+                                bool skip = atRoot && Skip.Contains(idx.GetName(ch).ToLowerInvariant());
+                                if (!skip && (!hasExcl || !CleanGuard.IsExcluded(idx.BuildPath(ch))))
+                                    stack.Push(ch);
+                            }
+                            else if ((f & (byte)VolumeEntryFlags.IsSystem) == 0)
+                            {
+                                long len = idx.LogicalSize[ch];
+                                if (count < topN || len > minKept)
+                                {
+                                    if (!hasExcl || !CleanGuard.IsExcluded(idx.BuildPath(ch)))
+                                    {
+                                        List<int> l;
+                                        if (!heap.TryGetValue(len, out l)) heap[len] = l = new List<int>(2);
+                                        l.Add(ch);
+                                        count++;
+                                        while (count > topN)
+                                        {
+                                            var first = heap.First();
+                                            first.Value.RemoveAt(first.Value.Count - 1);
+                                            count--;
+                                            if (first.Value.Count == 0) heap.Remove(first.Key);
+                                        }
+                                        minKept = heap.Count > 0 ? heap.Keys[0] : 0;
+                                    }
+                                }
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                }
+
+                var rows = new List<FileRow>(count);
+                foreach (var kv in heap)
+                {
+                    for (int i = 0; i < kv.Value.Count; i++)
+                    {
+                        int entry = kv.Value[i];
+                        rows.Add(new FileRow
+                        {
+                            Path = idx.BuildPath(entry),
+                            Size = idx.LogicalSize[entry],
+                            Modified = VolumeIndex.UnixSecToLocalDateTime(idx.ModTimeSec[entry])
+                        });
+                    }
+                }
+                return rows;
+            }
         }
     }
 }

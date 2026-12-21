@@ -351,13 +351,65 @@ namespace CleanPC.Pro
             if (ct.IsCancellationRequested || string.IsNullOrWhiteSpace(rootPath)) return;
             string cleanRoot = rootPath.TrimEnd('\\');
             if (cleanRoot.Length == 2 && cleanRoot[1] == ':') cleanRoot += "\\";
-            if (!Directory.Exists(cleanRoot) || CleanGuard.IsExcluded(cleanRoot)) return;
+            if (CleanGuard.IsExcluded(cleanRoot)) return;
             if (!measuredRoots.Add(cleanRoot)) return;
 
             var skipSet = skipChildNames != null
                 ? new HashSet<string>(skipChildNames, StringComparer.OrdinalIgnoreCase)
                 : null;
 
+            // Fast path: read pre-aggregated depth-1 / depth-2 sizes straight from warm VolumeIndex (~5 ms total!)
+            var warm = VolumeIndexCache.TryGetWarmForPath(cleanRoot);
+            if (warm == null && cleanRoot.Length >= 2 && cleanRoot[1] == ':')
+            {
+                string drvRoot = char.ToUpperInvariant(cleanRoot[0]) + @":\";
+                try { warm = VolumeIndexCache.GetOrBuild(drvRoot, false, prog, ct); }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            if (warm != null && !CleanGuard.HasExclusions)
+            {
+                lock (warm.SyncRoot)
+                {
+                    int rIdx = warm.ResolvePathToIndex(cleanRoot);
+                    if (rIdx >= 0 && !warm.IsReparse(rIdx))
+                    {
+                        int ch = warm.FirstChild[rIdx];
+                        while (ch >= 0)
+                        {
+                            if (!ct.IsCancellationRequested && warm.IsDir(ch) && !warm.IsDeleted(ch) && !warm.IsReparse(ch))
+                            {
+                                string cname = warm.GetName(ch);
+                                bool skip = (isDriveRoot && SkipRootNames.Contains(cname)) || (skipSet != null && skipSet.Contains(cname));
+                                if (!skip)
+                                {
+                                    long sz = warm.LogicalSize[ch];
+                                    if (sz >= MinStoredFolderBytes)
+                                        sizes[warm.BuildPath(ch).TrimEnd('\\')] = sz;
+                                    if (maxDepth > 1)
+                                    {
+                                        int sub = warm.FirstChild[ch];
+                                        while (sub >= 0)
+                                        {
+                                            if (warm.IsDir(sub) && !warm.IsDeleted(sub) && !warm.IsReparse(sub))
+                                            {
+                                                long subSz = warm.LogicalSize[sub];
+                                                if (subSz >= MinStoredFolderBytes)
+                                                    sizes[warm.BuildPath(sub).TrimEnd('\\')] = subSz;
+                                            }
+                                            sub = warm.NextSibling[sub];
+                                        }
+                                    }
+                                }
+                            }
+                            ch = warm.NextSibling[ch];
+                        }
+                        return;
+                    }
+                }
+            }
+
+            if (!Directory.Exists(cleanRoot)) return;
             DirectoryInfo rootDi;
             try
             {

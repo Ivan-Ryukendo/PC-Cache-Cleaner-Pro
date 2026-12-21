@@ -21,6 +21,7 @@ namespace CleanPC.Pro
         public string Version { get; set; } = "";
         public string InstallDate { get; set; } = "";
         public string InstallLocation { get; set; } = "";
+        public string DisplayIcon { get; set; } = "";
         public string UninstallString { get; set; } = "";
         public string QuietUninstallString { get; set; } = "";
         public long EstimatedSizeBytes { get; set; }
@@ -261,6 +262,7 @@ namespace CleanPC.Pro
                                 string version = (k.GetValue("DisplayVersion") as string ?? "").Trim();
                                 string rawDate = (k.GetValue("InstallDate") as string ?? "").Trim();
                                 string installLoc = (k.GetValue("InstallLocation") as string ?? "").Trim().Trim('"');
+                                string displayIcon = (k.GetValue("DisplayIcon") as string ?? "").Trim();
                                 long sizeKb = ReadLong(k.GetValue("EstimatedSize"));
                                 long sizeBytes = sizeKb > 0 ? sizeKb * 1024L : 0;
 
@@ -278,6 +280,7 @@ namespace CleanPC.Pro
                                     Version = version,
                                     InstallDate = FormatInstallDate(rawDate),
                                     InstallLocation = installLoc,
+                                    DisplayIcon = displayIcon,
                                     UninstallString = uninst,
                                     QuietUninstallString = quiet,
                                     EstimatedSizeBytes = sizeBytes,

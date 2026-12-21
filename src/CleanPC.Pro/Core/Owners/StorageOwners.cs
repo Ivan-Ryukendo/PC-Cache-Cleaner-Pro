@@ -265,7 +265,7 @@ namespace CleanPC.Pro
             return l;
         }
 
-        /// <summary>Sizes every folder (reparse points never followed, honours cancel). onRow fires after each folder.</summary>
+        /// <summary>Sizes every folder (reparse points never followed, honours cancel). Uses warm VolumeIndex when available.</summary>
         public static void SizeAll(IList<OwnerRow> rows, CancellationToken ct, IProgress<string> prog, Action<OwnerRow> onRow)
         {
             var work = new List<KeyValuePair<OwnerRow, OwnerFolder>>();
@@ -276,9 +276,16 @@ namespace CleanPC.Pro
             {
                 Parallel.ForEach(work, po, kv =>
                 {
-                    kv.Value.Size = CleanOps.DirSize(kv.Value.Path, ct, null);
+                    long sz = -1;
+                    var warm = VolumeIndexCache.TryGetWarmForPath(kv.Value.Path);
+                    if (warm != null)
+                    {
+                        long logical, alloc;
+                        if (warm.TryGetDirSize(kv.Value.Path, out logical, out alloc))
+                            sz = logical;
+                    }
+                    kv.Value.Size = sz >= 0 ? sz : CleanOps.DirSize(kv.Value.Path, ct, null);
                     int n = Interlocked.Increment(ref done);
-                    kv.Key.Recalc();
                     if (onRow != null) onRow(kv.Key);
                     if (prog != null && n % 5 == 0) prog.Report("Measuring folders (" + n + "/" + work.Count + ")...");
                 });

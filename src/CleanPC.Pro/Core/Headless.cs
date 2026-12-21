@@ -7,9 +7,9 @@ namespace CleanPC.Pro
 {
     public class CliArgs
     {
-        public bool Auto, DryRun, Safe, AllDrives, Help, SelfTest, Gui = true, AutoScan, HealthAlert;
+        public bool Auto, DryRun, Safe, AllDrives, Help, SelfTest, Gui = true, AutoScan, HealthAlert, BenchIndex;
         public List<string> Drives = new List<string>();
-        public string Preset = "Safe", SelfTestDir, Tab, DemoLockDir;
+        public string Preset = "Safe", SelfTestDir, Tab, DemoLockDir, BenchDrive;
 
         public static CliArgs Parse(string[] args)
         {
@@ -25,6 +25,7 @@ namespace CleanPC.Pro
                     case "--all-drives": a.AllDrives = true; break;
                     case "--help": case "-h": case "/?": a.Help = true; break;
                     case "--selftest": a.SelfTest = true; if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) a.SelfTestDir = args[++i]; break;
+                    case "--bench-index": a.BenchIndex = true; if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) a.BenchDrive = args[++i]; break;
                     case "--health-alert": a.HealthAlert = true; break;
                     case "--preset": if (i + 1 < args.Length) a.Preset = args[++i]; break;
                     case "--autoscan": a.AutoScan = true; break;
@@ -35,7 +36,7 @@ namespace CleanPC.Pro
                         break;
                 }
             }
-            a.Gui = !(a.Auto || a.DryRun || a.Help || a.SelfTest || a.HealthAlert);
+            a.Gui = !(a.Auto || a.DryRun || a.Help || a.SelfTest || a.HealthAlert || a.BenchIndex);
             return a;
         }
     }
@@ -59,6 +60,7 @@ namespace CleanPC.Pro
             if (a.Help) { Console.WriteLine(HelpText); return 0; }
             if (a.SelfTest) return SelfTest.Run(a.SelfTestDir);
             if (a.HealthAlert) return HealthAlertScheduler.RunAlertCheckHeadless();
+            if (a.BenchIndex) return RunBenchIndex(a.BenchDrive);
 
             Log.Write("=== Run start (headless v" + AppInfo.InformationalVersion + ") === admin=" + AppInfo.IsAdmin + " dryrun=" + a.DryRun + " preset=" + a.Preset);
             var settings = Settings.Current;
@@ -99,6 +101,66 @@ namespace CleanPC.Pro
                 SpaceHistory.Record("auto");
             }
             foreach (var d in drives) Console.WriteLine("{0} free  {1}  ->  {2}", d, Fmt.Size(freeStart[d]), Fmt.Size(Drives.FreeOf(d)));
+            return 0;
+        }
+
+        static int RunBenchIndex(string driveArg)
+        {
+            string drv = string.IsNullOrWhiteSpace(driveArg) ? AppInfo.SystemDrive : driveArg.Trim().TrimEnd('\\').ToUpperInvariant();
+            if (drv.Length == 1) drv += ":";
+            string root = drv + "\\";
+            Console.WriteLine("PC Cache Cleaner Pro " + AppInfo.InformationalVersion + " -- read-only VolumeIndex benchmark on " + root + " (admin=" + AppInfo.IsAdmin + ")");
+
+            long wsBefore = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var idx = VolumeIndexCache.GetOrBuild(root, true, null, CancellationToken.None);
+            sw.Stop();
+            long wsAfterBuild = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+
+            Console.WriteLine("Cold Build:   {0,7} ms | Mode: {1} | Files: {2:N0} | Dirs: {3:N0} | Hardlinks deduped: {4:N0}",
+                sw.ElapsedMilliseconds, idx.ScanMode, idx.FileCount, idx.DirCount, idx.HardlinkDedupedCount);
+            Console.WriteLine("RAM Estimate: {0} ({1:0.0} B/entry) | Working Set: {2} -> {3}",
+                Fmt.Size(idx.EstimateMemoryBytes()),
+                idx.Count > 0 ? (double)idx.EstimateMemoryBytes() / idx.Count : 0,
+                Fmt.Size(wsBefore), Fmt.Size(wsAfterBuild));
+
+            if (idx.IsUsnSynced)
+            {
+                sw.Restart();
+                var sync = UsnJournalSync.SyncDelta(idx, CancellationToken.None, true);
+                sw.Stop();
+                Console.WriteLine("USN Sync:     {0,7} ms | Result: {1}", sw.ElapsedMilliseconds, sync);
+            }
+
+            var rootProxy = DiskAnalyzer.WrapIndex(idx).Root;
+            sw.Restart(); var lf = LargeFileScanner.Scan(new[] { drv }, 100, null, CancellationToken.None); sw.Stop();
+            Console.WriteLine("LargeFiles:   {0,7} ms | {1} file(s)", sw.ElapsedMilliseconds, lf.Count);
+
+            sw.Restart(); var gr = GrowthAnalyzer.ScanWindow(new[] { drv }, 7, null, CancellationToken.None); sw.Stop();
+            Console.WriteLine("Growth(7d):   {0,7} ms | {1} folder(s), {2} file(s)", sw.ElapsedMilliseconds, gr.Folders.Count, gr.RecentFiles.Count);
+
+            sw.Restart(); var st = StaleProjectScanner.Scan(new[] { root }, 60, null, CancellationToken.None); sw.Stop();
+            Console.WriteLine("StaleProj:    {0,7} ms | {1} artifact folder(s)", sw.ElapsedMilliseconds, st.Count);
+
+            sw.Restart(); var dg = DuplicateFinder.CountSizeCollisionGroups(new[] { root }, 1024 * 1024, CancellationToken.None); sw.Stop();
+            Console.WriteLine("DupPhase1:    {0,7} ms | {1} size-collision group(s)", sw.ElapsedMilliseconds, dg);
+
+            sw.Restart(); var ds = DiskAnalyzer.SearchFiles(rootProxy, "*.exe", 1024 * 1024, null, 200); sw.Stop();
+            Console.WriteLine("Search(*.exe):{0,7} ms | {1} match(es)", sw.ElapsedMilliseconds, ds.Count);
+
+            sw.Restart(); var snap = FolderSnapshotStore.Capture(new[] { drv }, "bench", CancellationToken.None, null); sw.Stop();
+            Console.WriteLine("SnapshotCap:  {0,7} ms | {1} folder(s)", sw.ElapsedMilliseconds, snap.FolderSizes.Count);
+
+            string testSub = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Temp");
+            if (System.IO.Directory.Exists(testSub))
+            {
+                sw.Restart(); var emp = EmptyAndShortcutScanner.ScanEmptyDirs(testSub, CancellationToken.None); sw.Stop();
+                Console.WriteLine("EmptyDirs:    {0,7} ms | {1} empty dir(s) in Temp", sw.ElapsedMilliseconds, emp.Count);
+            }
+
+            VolumeIndexCache.ReleaseAll(true);
+            long wsAfterRelease = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+            Console.WriteLine("After ReleaseAll(): Working Set = {0} | CachedCount = {1}", Fmt.Size(wsAfterRelease), VolumeIndexCache.CachedCount);
             return 0;
         }
     }

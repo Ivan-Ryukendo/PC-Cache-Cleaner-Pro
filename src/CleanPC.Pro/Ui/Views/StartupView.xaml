@@ -23,7 +23,14 @@
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Source}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Name" Width="2*" MinWidth="150" SortMemberPath="Name">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                   ui:AppIcon.Item="{Binding}"/>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Signature / publisher" Width="2*" MinWidth="140" SortMemberPath="Signature">
                     <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Trust}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>

@@ -348,17 +348,21 @@ namespace CleanPC.Pro.Ui
                 if (gone != null) Status = "Deleted the old installer: " + gone;
             }
             catch (Exception e) { Log.Error("start marker", e); }
-            var t = Cleanup.ScanAsync();
-            if (CleanPC.Pro.Settings.Current.AutoDailySnapshot)
+            var drives = SelectedDrives.ToList();
+            bool autoSnap = CleanPC.Pro.Settings.Current.AutoDailySnapshot;
+            int retain = CleanPC.Pro.Settings.Current.SnapshotRetention;
+            if (autoSnap && drives.Count > 0)
             {
-                var drives = SelectedDrives.ToList();
-                int retain = CleanPC.Pro.Settings.Current.SnapshotRetention;
+                // Warm the shared VolumeIndex ONCE, then run Cleanup + AutoDailySnapshot against it with zero double crawl.
                 Task.Run(() =>
                 {
+                    try { foreach (var dv in drives) VolumeIndexCache.GetOrBuild(dv + "\\", false, null, CancellationToken.None); }
+                    catch (Exception e) { Log.Error("startup index warm", e); }
                     try { FolderSnapshotStore.MaybeCaptureAutoDaily(drives, retain, CancellationToken.None); }
                     catch (Exception e) { Log.Error("auto snapshot", e); }
                 });
             }
+            var t = Cleanup.ScanAsync();
         }
     }
 }

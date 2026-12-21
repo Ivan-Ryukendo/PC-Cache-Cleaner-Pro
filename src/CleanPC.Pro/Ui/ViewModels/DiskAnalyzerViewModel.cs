@@ -146,7 +146,7 @@ namespace CleanPC.Pro.Ui
         }
 
         public bool HasScanMode { get { return !string.IsNullOrEmpty(_scanModeText); } }
-        public bool IsMftMode { get { return string.Equals(_scanModeText, "NTFS MFT", StringComparison.OrdinalIgnoreCase); } }
+        public bool IsMftMode { get { return !string.IsNullOrEmpty(_scanModeText) && _scanModeText.StartsWith("NTFS MFT", StringComparison.OrdinalIgnoreCase); } }
 
         string _scanStatsText = "";
         public string ScanStatsText { get { return _scanStatsText; } private set { Set(ref _scanStatsText, value ?? ""); } }
@@ -181,6 +181,7 @@ namespace CleanPC.Pro.Ui
         public RelayCommand ScanCommand { get; private set; }
         public RelayCommand StopCommand { get; private set; }
         public RelayCommand ExportCsvCommand { get; private set; }
+        public RelayCommand ReleaseRamCommand { get; private set; }
         public RelayCommand GoRootCommand { get; private set; }
         public RelayCommand GoUpCommand { get; private set; }
         public RelayCommand SearchCommand { get; private set; }
@@ -195,6 +196,7 @@ namespace CleanPC.Pro.Ui
             ScanCommand = new RelayCommand(() => { var t = ScanCurrentTargetAsync(); }, () => IsIdle && !string.IsNullOrEmpty(TargetDisplayPath));
             StopCommand = new RelayCommand(() => { Cancel(); Status = "Stopping disk scan..."; }, () => IsBusy);
             ExportCsvCommand = new RelayCommand(() => { var t = ExportCsvAsync(); }, () => IsIdle && RootNode != null);
+            ReleaseRamCommand = new RelayCommand(ReleaseRam, () => IsIdle && (RootNode != null || VolumeIndexCache.CachedCount > 0));
             GoRootCommand = new RelayCommand(() => { if (RootNode != null) CurrentFolder = RootNode; }, () => RootNode != null && CurrentFolder != RootNode);
             GoUpCommand = new RelayCommand(() => { if (CurrentFolder != null && CurrentFolder.Parent != null) CurrentFolder = CurrentFolder.Parent; }, () => CanGoUp);
             SearchCommand = new RelayCommand(() => { var t = RunSearchAsync(); }, () => IsIdle && RootNode != null);
@@ -216,11 +218,29 @@ namespace CleanPC.Pro.Ui
             return ScanPathAsync(path);
         }
 
+        void ReleaseRam()
+        {
+            _lastResult = null;
+            RootNode = null;
+            CurrentFolder = null;
+            ChildrenRows = new ObservableCollection<DiskNode>();
+            SearchResults = new ObservableCollection<DiskNode>();
+            ExtensionRows = new ObservableCollection<ExtensionSummary>();
+            ScanModeText = "";
+            ScanStatsText = "";
+            SearchSummary = "RAM released. Click Scan to build a fresh index anytime.";
+            VolumeIndexCache.ReleaseAll();
+            Status = "Released cached volume index and icon cache from RAM.";
+        }
+
         public Task ScanPathAsync(string path)
         {
             return RunAsync("Analyzing " + path + " ...", async (ct, prog) =>
             {
+                VolumeIndexCache.UnpinAll();
                 var res = await Task.Run(() => DiskAnalyzer.ScanDriveOrFolder(path, prog, ct), ct);
+                if (res != null && res.Index != null && res.Index.DriveLetter != '\0')
+                    VolumeIndexCache.PinDrive(res.Index.DriveLetter);
                 _lastResult = res;
                 RootNode = res.Root;
                 CurrentFolder = res.Root;
@@ -238,11 +258,12 @@ namespace CleanPC.Pro.Ui
         {
             if (res == null) { ScanStatsText = ""; return; }
             string sec = (res.ElapsedMs / 1000.0).ToString(res.ElapsedMs < 10000 ? "0.00" : "0.0") + "s";
+            string ram = res.Index != null ? "  •  " + Fmt.Size(res.Index.EstimateMemoryBytes()) + " RAM" : "";
             string extra = res.HardlinkDedupedCount > 0
                 ? "  •  " + res.HardlinkDedupedCount.ToString("N0") + " hardlink(s) deduped"
                 : "";
             ScanStatsText = res.TotalFiles.ToString("N0") + " files  •  " +
-                            res.TotalFolders.ToString("N0") + " folders  •  " + sec + extra;
+                            res.TotalFolders.ToString("N0") + " folders  •  " + sec + ram + extra;
         }
 
         void RebuildChildrenRows()

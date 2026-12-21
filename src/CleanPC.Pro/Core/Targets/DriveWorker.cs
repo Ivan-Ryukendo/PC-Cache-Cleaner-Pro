@@ -46,10 +46,14 @@ namespace CleanPC.Pro
 
         public void Walk(string root, int maxDepth, int seconds, int minAgeDays, CancellationToken ct)
         {
+            DateTime ageCut = DateTime.UtcNow.AddDays(-minAgeDays), oldCut = DateTime.UtcNow.AddDays(-30);
+            var warm = VolumeIndexCache.TryGetWarmForPath(root);
+            if (warm != null && TryWalkFromIndex(warm, root, maxDepth, ageCut, oldCut, ct))
+                return;
+
             var deadline = DateTime.UtcNow.AddSeconds(seconds);
             var st = new Stack<KeyValuePair<string, int>>();
             st.Push(new KeyValuePair<string, int>(root, 0));
-            DateTime ageCut = DateTime.UtcNow.AddDays(-minAgeDays), oldCut = DateTime.UtcNow.AddDays(-30);
             while (st.Count > 0)
             {
                 if (ct.IsCancellationRequested) return;
@@ -105,6 +109,10 @@ namespace CleanPC.Pro
 
         public void Sweep(string root, HashSet<string> names, int maxDepth, CancellationToken ct)
         {
+            var warm = VolumeIndexCache.TryGetWarmForPath(root);
+            if (warm != null && TrySweepFromIndex(warm, root, names, maxDepth, ct))
+                return;
+
             var st = new Stack<KeyValuePair<string, int>>();
             st.Push(new KeyValuePair<string, int>(root, 0));
             while (st.Count > 0)
@@ -139,6 +147,160 @@ namespace CleanPC.Pro
                 }
                 catch (Exception) { }
             }
+        }
+
+        void AddRaw(string kind, string root, string fullPath, bool isDir, long size, uint modSec)
+        {
+            lock (Findings)
+            {
+                if (Findings.Count > 30000) return;
+                Findings.Add(new Finding { Kind = kind, Root = root, FullPath = fullPath, IsDir = isDir, Size = size, Modified = VolumeIndex.UnixSecToUtcDateTime(modSec) });
+            }
+        }
+
+        bool TryWalkFromIndex(VolumeIndex idx, string root, int maxDepth, DateTime ageCut, DateTime oldCut, CancellationToken ct)
+        {
+            uint ageCutSec = VolumeIndex.DateTimeUtcToUnixSec(ageCut);
+            uint oldCutSec = VolumeIndex.DateTimeUtcToUnixSec(oldCut);
+            bool hasExcl = CleanGuard.HasExclusions;
+
+            lock (idx.SyncRoot)
+            {
+                int startIdx = idx.ResolvePathToIndex(root);
+                if (startIdx < 0 || idx.IsReparse(startIdx)) return false;
+
+                var stackDir = new Stack<int>(128);
+                var stackDepth = new Stack<int>(128);
+                stackDir.Push(startIdx);
+                stackDepth.Push(0);
+
+                while (stackDir.Count > 0)
+                {
+                    if (ct.IsCancellationRequested) return true;
+                    int cur = stackDir.Pop();
+                    int depth = stackDepth.Pop();
+                    Interlocked.Increment(ref DirsVisited);
+
+                    int ch = idx.FirstChild[cur];
+                    while (ch >= 0)
+                    {
+                        byte f = idx.Flags[ch];
+                        if ((f & (byte)(VolumeEntryFlags.IsDeleted | VolumeEntryFlags.IsReparse)) == 0)
+                        {
+                            string name = idx.GetName(ch);
+                            string ln = name.ToLowerInvariant();
+                            if ((f & (byte)VolumeEntryFlags.IsDir) != 0)
+                            {
+                                if (!WalkSkip.Contains(ln))
+                                {
+                                    string fp = idx.BuildPath(ch);
+                                    if (!hasExcl || !CleanGuard.IsExcluded(fp))
+                                    {
+                                        if (ln == "__pycache__") AddRaw("PyCache", root, fp, true, idx.LogicalSize[ch], idx.ModTimeSec[ch]);
+                                        else if (ln == ".pytest_cache" || ln == ".mypy_cache" || ln == ".ruff_cache") AddRaw("ToolCache", root, fp, true, idx.LogicalSize[ch], idx.ModTimeSec[ch]);
+                                        else if (ln == "node_modules")
+                                        {
+                                            int nch = idx.FirstChild[ch];
+                                            while (nch >= 0)
+                                            {
+                                                if (!idx.IsDeleted(nch) && idx.IsDir(nch) && !idx.IsReparse(nch) && idx.NameEqualsIgnoreCase(nch, ".cache"))
+                                                {
+                                                    AddRaw("NodeCache", root, idx.BuildPath(nch), true, idx.LogicalSize[nch], idx.ModTimeSec[nch]);
+                                                    break;
+                                                }
+                                                nch = idx.NextSibling[nch];
+                                            }
+                                        }
+                                        else if (depth == 0 && FoundRx.IsMatch(name)) AddRaw("ChkFolder", root, fp, true, idx.LogicalSize[ch], idx.ModTimeSec[ch]);
+                                        else if (depth + 1 <= maxDepth) { stackDir.Push(ch); stackDepth.Push(depth + 1); }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                string ext = idx.GetExtension(ch);
+                                uint wt = idx.ModTimeSec[ch];
+                                long len = idx.LogicalSize[ch];
+                                string kind = null;
+                                if (ln == "thumbs.db") kind = "Thumbs";
+                                else if (ext == ".gid") kind = "Gid";
+                                else if (ext == ".tmp" || ext == ".temp" || ln.StartsWith("~$")) { if (wt > 0 && wt < ageCutSec) kind = "TmpFiles"; }
+                                else if (ext == ".chk") { if (wt > 0 && wt < oldCutSec) kind = "ChkFile"; }
+                                else if (ext == ".old") { if (wt > 0 && wt < oldCutSec) kind = "OldFiles"; }
+                                else if (ext == ".dmp") { if (wt > 0 && wt < ageCutSec) kind = "DumpFiles"; }
+                                else if (IsDiskExt(ext) && len >= BigDiskBytes) kind = "BigDisk";
+
+                                if (kind != null)
+                                {
+                                    string fp = idx.BuildPath(ch);
+                                    if (!hasExcl || !CleanGuard.IsExcluded(fp))
+                                        AddRaw(kind, root, fp, false, len, wt);
+                                }
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                }
+            }
+            return true;
+        }
+
+        bool TrySweepFromIndex(VolumeIndex idx, string root, HashSet<string> names, int maxDepth, CancellationToken ct)
+        {
+            bool hasExcl = CleanGuard.HasExclusions;
+            lock (idx.SyncRoot)
+            {
+                int startIdx = idx.ResolvePathToIndex(root);
+                if (startIdx < 0 || idx.IsReparse(startIdx)) return false;
+
+                var stackDir = new Stack<int>(128);
+                var stackDepth = new Stack<int>(128);
+                stackDir.Push(startIdx);
+                stackDepth.Push(0);
+
+                while (stackDir.Count > 0)
+                {
+                    if (ct.IsCancellationRequested) return true;
+                    int cur = stackDir.Pop();
+                    int depth = stackDepth.Pop();
+                    Interlocked.Increment(ref DirsVisited);
+
+                    int ch = idx.FirstChild[cur];
+                    while (ch >= 0)
+                    {
+                        byte f = idx.Flags[ch];
+                        if ((f & (byte)(VolumeEntryFlags.IsDeleted | VolumeEntryFlags.IsReparse)) == 0)
+                        {
+                            if ((f & (byte)VolumeEntryFlags.IsDir) != 0)
+                            {
+                                string ln = idx.GetName(ch).ToLowerInvariant();
+                                if (names.Contains(ln))
+                                {
+                                    string fp = idx.BuildPath(ch);
+                                    if (!hasExcl || !CleanGuard.IsExcluded(fp))
+                                        lock (NamedHits) NamedHits.Add(fp);
+                                }
+                                else if (!SweepSkip.Contains(ln) && depth + 1 <= maxDepth)
+                                {
+                                    if (!hasExcl || !CleanGuard.IsExcluded(idx.BuildPath(ch)))
+                                    {
+                                        stackDir.Push(ch);
+                                        stackDepth.Push(depth + 1);
+                                    }
+                                }
+                            }
+                            else if (idx.LogicalSize[ch] >= BigDiskBytes && IsDiskExt(idx.GetExtension(ch)))
+                            {
+                                string fp = idx.BuildPath(ch);
+                                if (!hasExcl || !CleanGuard.IsExcluded(fp))
+                                    AddRaw("BigDisk", root, fp, false, idx.LogicalSize[ch], idx.ModTimeSec[ch]);
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                }
+            }
+            return true;
         }
     }
 }

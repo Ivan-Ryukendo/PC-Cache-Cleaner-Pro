@@ -1,6 +1,6 @@
-# PC-Cache-Cleaner-Pro (v1.8.0)
+# PC-Cache-Cleaner-Pro (v1.9.0)
 
-C# WPF (.NET Framework 4.8) Windows cache, temp, growth-diagnosis, dev-cache relocation, app/leftover uninstaller, install monitor, and safe registry utility. Development has **consolidated into Pro**; `Ivan-Ryukendo/PC-Cache-Cleaner` remains archived at `v1.2.1` on GitHub Releases. One shipped file: `dist\CleanPC-Pro.exe`.
+C# WPF (.NET Framework 4.8) Windows cache, temp, growth-diagnosis, dev-cache relocation, app/leftover uninstaller, install monitor, disk analyzer, and safe registry utility. Repo lives at `E:\Ivan\Public\Creative Stuff\Ai\Coding\PC-Cache-Cleaner-Pro` (sibling of archived Standard repo); the `.NET SDK`/NuGet/`TEMP` toolchain remains on `F:\Dev\tools`. Development has **consolidated into Pro**; `Ivan-Ryukendo/PC-Cache-Cleaner` remains archived at `v1.2.1` on GitHub Releases. One shipped file: `dist\CleanPC-Pro.exe`.
 
 ## Safety contract (never weaken)
 
@@ -33,18 +33,20 @@ src/CleanPC.Pro/
     Owners/             StorageOwners
     Relocator/          ToolchainCatalog, CacheRelocator (verify copy + WM_SETTINGCHANGE + revert)
     Backup/             BackupCenter (pure .NET UTF-16 LE .reg exporter + reg.exe import Undo)
-    Apps/               InstalledAppCatalog (Win32 + Appx/MSIX), AppUninstaller, OrphanLeftoverScanner, PortableAppScanner, PackageUpdater (winget/scoop), BrowserLeftoverDetector (EdgeWebView2-safe), InstallMonitor
-    Storage/            DiskHealthScanner (NVMe Log 0x02 + ReliabilityCounter + ATA SMART), DiskBenchmark (unbuffered SEQ1M/RND4K), DiskAnalyzer (NTFS MFT + Win32 fallback)
+    Apps/               InstalledAppCatalog (Win32 + Appx/MSIX + DisplayIcon), AppUninstaller, OrphanLeftoverScanner, PortableAppScanner, PackageUpdater (winget/scoop), BrowserLeftoverDetector (EdgeWebView2-safe), InstallMonitor
+    Index/              VolumeIndex (SoA, 64 KB UTF-8 slabs, zero-disk), MftIndexBuilder (parallel double-buffered), Win32IndexBuilder (parallel FindFirstFileExW), UsnJournalSync (incremental delta), VolumeIndexCache (LRU/TTL/ReleaseAll)
+    Storage/            DiskHealthScanner (NVMe Log 0x02 + ReliabilityCounter + ATA SMART), DiskBenchmark (unbuffered SEQ1M/RND4K), DiskAnalyzer (lazy proxies over VolumeIndex)
     Scanner/            LargeFileScanner, DuplicateFinder (hardlink-aware), StaleProjectScanner, SafetyClassifier, GrowthAnalyzer, EmptyAndShortcutScanner, OldDownloadsScanner
     Registry/           SafeRegistryScanner (4 deterministic rules only), UxTuner (18 reversible HKCU UX tweaks)
     Security/           SecurityScanner, SigInfo, StartupManager, NetConnections
     Updater/            UpdateChecker (stable + opt-in beta), Downloader
     History/            Settings (portable.flag, modules, font/density), SpaceHistory, CleanHistory, FolderSnapshotStore, ReportExporter
     System/             ProfileManager, RestorePoint, Maintenance (+Scheduler), DriverStoreManager, SystemStorageManager, HealthAlertScheduler (--health-alert)
-    Headless.cs         --auto / --dryrun / --drives / --safe / --tab CLI
-    SelfTest*.cs        SelfTest, SelfTestLocks, SelfTestPhase1..6
+    Headless.cs         --auto / --dryrun / --drives / --safe / --tab / --bench-index CLI
+    SelfTest*.cs        SelfTest, SelfTestLocks, SelfTestPhase1..7Index
   Ui/
-    MainWindow.xaml(.cs)        grouped collapsible left-sidebar shell (228/56 px, Ctrl+B/Ctrl+K/F6)
+    MainWindow.xaml(.cs)        grouped collapsible left-sidebar shell (228/64 px, hidden scrollbar, Ctrl+B/Ctrl+K/F6)
+    AppIconCache.cs, AppIcon.cs async bounded LRU Win32/Appx/shell icon fetcher & attached property
     Views/*.xaml(.cs)           modular UserControls (lazy-cached by NavItem.Id)
     ViewModels/*.cs             MainViewModel (+TabViewModel) and one VM per module
     Themes/                     Light.xaml, Dark.xaml, Controls.xaml (SafetyBadgePill, ExplainedRowStyle), Icons.xaml (pure WPF vector Geometry)

@@ -5,6 +5,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace CleanPC.Pro.Ui
 {
@@ -57,6 +58,8 @@ namespace CleanPC.Pro.Ui
 
         readonly HashSet<DriveEntry> _hookedDrives = new HashSet<DriveEntry>();
         readonly HashSet<Target> _hookedTargets = new HashSet<Target>();
+        DispatcherTimer _debounceTimer;
+        bool _pendingReloadHistory;
         bool _wasCleanupBusy;
         bool _historyLoaded;
         long _totalFreedAllTime;
@@ -267,10 +270,22 @@ namespace CleanPC.Pro.Ui
             var app = Application.Current;
             if (app != null && !app.Dispatcher.CheckAccess())
             {
-                app.Dispatcher.BeginInvoke(new Action(() => UpdateSnapshot(reloadHistory)));
+                app.Dispatcher.BeginInvoke(new Action(() => QueueSnapshot(reloadHistory)));
                 return;
             }
-            UpdateSnapshot(reloadHistory);
+            if (reloadHistory) _pendingReloadHistory = true;
+            if (_debounceTimer == null)
+            {
+                _debounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                _debounceTimer.Tick += (s, e) =>
+                {
+                    _debounceTimer.Stop();
+                    bool reload = _pendingReloadHistory;
+                    _pendingReloadHistory = false;
+                    UpdateSnapshot(reload);
+                };
+            }
+            if (!_debounceTimer.IsEnabled) _debounceTimer.Start();
         }
 
         /// <summary>Lightweight UI refresh called when the view is loaded or needs fresh history/metrics.</summary>

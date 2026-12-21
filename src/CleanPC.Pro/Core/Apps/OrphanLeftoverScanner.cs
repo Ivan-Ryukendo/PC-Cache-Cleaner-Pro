@@ -831,10 +831,29 @@ namespace CleanPC.Pro
                         if (!LeftoverGuard.Check(di.FullName, out why)) continue;
                         if (!seen.Add(di.FullName)) continue;
 
-                        DateTime lastWrite = GetTreeLastWrite(di, ct);
-                        if (minIdleDays > 0 && lastWrite > cutoffUtc) continue;
-
-                        long sz = CleanOps.DirSize(di.FullName, ct, null);
+                        DateTime lastWrite = DateTime.MinValue;
+                        long sz = -1;
+                        var warm = VolumeIndexCache.TryGetWarmForPath(di.FullName);
+                        if (warm != null)
+                        {
+                            long logical, alloc;
+                            DateTime modUtc;
+                            if (warm.TryGetDirSizeAndLatestMod(di.FullName, out logical, out alloc, out modUtc))
+                            {
+                                sz = logical;
+                                lastWrite = modUtc;
+                            }
+                        }
+                        if (sz < 0)
+                        {
+                            lastWrite = GetTreeLastWrite(di, ct);
+                            if (minIdleDays > 0 && lastWrite > cutoffUtc) continue;
+                            sz = CleanOps.DirSize(di.FullName, ct, null);
+                        }
+                        else if (minIdleDays > 0 && lastWrite > cutoffUtc)
+                        {
+                            continue;
+                        }
                         int idleDays = (int)Math.Max(0, (DateTime.UtcNow - lastWrite).TotalDays);
 
                         results.Add(new LeftoverItem

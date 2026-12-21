@@ -1,6 +1,7 @@
 <UserControl x:Class="CleanPC.Pro.Ui.Views.RelocatorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:CleanPC.Pro.Ui"
              Foreground="{DynamicResource TextBrush}">
     <UserControl.Resources>
         <Style x:Key="ThemedComboBox" TargetType="ComboBox">
@@ -160,9 +161,14 @@
                 <DataGridTemplateColumn Header="Toolchain" Width="1.6*" MinWidth="140" SortMemberPath="Name">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding MechanismText}" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                       ui:AppIcon.Item="{Binding}"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding MechanismText}" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                </StackPanel>
                             </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

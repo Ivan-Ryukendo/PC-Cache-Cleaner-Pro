@@ -210,5 +210,46 @@ namespace CleanPC.Pro
             finally { CloseHandle(h); }
             return list;
         }
+
+        // ---- Working set trim & fast handle stat (VolumeIndex / USN delta sync) ----
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize, uint flags);
+
+        public static void TrimWorkingSet()
+        {
+            try { SetProcessWorkingSetSizeEx(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1), 0); }
+            catch { }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FILE_BASIC_INFO
+        {
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public long ChangeTime;
+            public uint FileAttributes;
+            public uint Reserved;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FILE_STANDARD_INFO
+        {
+            public long AllocationSize;
+            public long EndOfFile;
+            public uint NumberOfLinks;
+            public byte DeletePending;
+            public byte Directory;
+            public ushort Reserved;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetFileInformationByHandleEx(IntPtr hFile, int fileInformationClass, out FILE_BASIC_INFO info, uint dwBufferSize);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool GetFileInformationByHandleEx(IntPtr hFile, int fileInformationClass, out FILE_STANDARD_INFO info, uint dwBufferSize);
     }
 }

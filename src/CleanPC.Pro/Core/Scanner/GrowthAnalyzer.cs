@@ -56,6 +56,7 @@ namespace CleanPC.Pro
         public string Publisher { get; set; } = "";
         public string InstallDate { get; set; } = "";
         public string InstallLocation { get; set; } = "";
+        public string DisplayIcon { get; set; } = "";
         public string Source { get; set; } = "";
         public long SizeBytes { get; set; }
         public string SizeText { get { return SizeBytes > 0 ? Fmt.Size(SizeBytes) : "—"; } }
@@ -136,15 +137,48 @@ namespace CleanPC.Pro
 
             var sw = Stopwatch.StartNew();
             var scannedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            uint cutoffSec = VolumeIndex.DateTimeUtcToUnixSec(cutoffUtc);
+            bool hasExcl = CleanGuard.HasExclusions;
+
+            // Pre-warm VolumeIndex once per selected drive so switching 24h <-> 7d <-> 30d takes ~10 ms!
+            var warmByDrive = new Dictionary<char, VolumeIndex>();
+            foreach (var dv in selected)
+            {
+                if (ct.IsCancellationRequested) break;
+                string normDv = VolumeIndexCache.NormalizeRoot(dv);
+                if (VolumeIndexCache.IsDriveRoot(normDv))
+                {
+                    try
+                    {
+                        var vIdx = VolumeIndexCache.GetOrBuild(normDv, false, prog, ct);
+                        if (vIdx != null) warmByDrive[char.ToUpperInvariant(normDv[0])] = vIdx;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                }
+            }
 
             foreach (var r in roots)
             {
                 if (ct.IsCancellationRequested || report.TimedOut) break;
                 string rootPath = r.Path.TrimEnd('\\');
                 if (rootPath.Length == 2 && rootPath[1] == ':') rootPath += "\\";
-                if (!Directory.Exists(rootPath) || CleanGuard.IsExcluded(rootPath)) continue;
                 if (!scannedRoots.Add(rootPath)) continue;
+                if (hasExcl && CleanGuard.IsExcluded(rootPath)) continue;
 
+                VolumeIndex vIdx;
+                if (rootPath.Length >= 2 && rootPath[1] == ':' && warmByDrive.TryGetValue(char.ToUpperInvariant(rootPath[0]), out vIdx))
+                {
+                    int startIdx;
+                    lock (vIdx.SyncRoot) startIdx = vIdx.ResolvePathToIndex(rootPath);
+                    if (startIdx >= 0 && !vIdx.IsReparse(startIdx))
+                    {
+                        ScanRootFromIndex(vIdx, startIdx, r, cutoffSec, hasExcl, buckets, heap, ref fileHeapCount, ref minKeptFile, report, ct);
+                        continue;
+                    }
+                }
+
+                if (!Directory.Exists(rootPath)) continue;
                 try
                 {
                     if (CleanOps.IsReparse(new DirectoryInfo(rootPath))) continue;
@@ -176,6 +210,10 @@ namespace CleanPC.Pro
                     catch { continue; }
 
                     bool atRoot = string.Equals(cur.TrimEnd('\\'), normRoot, StringComparison.OrdinalIgnoreCase);
+                    // Compute bucket path ONCE per directory instead of once per file!
+                    string bucketPath = RollupPath(normRoot, cur, r.RollupDepth);
+                    Bucket b = null;
+
                     try
                     {
                         foreach (var fi in entries)
@@ -189,7 +227,7 @@ namespace CleanPC.Pro
                                         continue;
                                     if (atRoot && r.SkipChildren != null && r.SkipChildren.Contains(fi.Name))
                                         continue;
-                                    if (CleanGuard.IsExcluded(fi.FullName)) continue;
+                                    if (hasExcl && CleanGuard.IsExcluded(fi.FullName)) continue;
                                     stack.Push(fi.FullName);
                                 }
                                 else
@@ -203,9 +241,7 @@ namespace CleanPC.Pro
                                     DateTime ctUtc = f.CreationTimeUtc;
                                     DateTime latestUtc = wtUtc > ctUtc ? wtUtc : ctUtc;
 
-                                    string bucketPath = RollupPath(normRoot, cur, r.RollupDepth);
-                                    Bucket b;
-                                    if (!buckets.TryGetValue(bucketPath, out b))
+                                    if (b == null && !buckets.TryGetValue(bucketPath, out b))
                                     {
                                         b = new Bucket { Path = bucketPath };
                                         buckets[bucketPath] = b;
@@ -453,6 +489,129 @@ namespace CleanPC.Pro
             return roots;
         }
 
+        static void ScanRootFromIndex(
+            VolumeIndex idx,
+            int rootEntryIdx,
+            ScanRoot r,
+            uint cutoffSec,
+            bool hasExcl,
+            Dictionary<string, Bucket> buckets,
+            SortedList<long, List<FileRow>> heap,
+            ref int fileHeapCount,
+            ref long minKeptFile,
+            GrowthReport report,
+            CancellationToken ct)
+        {
+            var bucketStats = new Dictionary<int, long[]>(); // bucketDirIdx -> [totalBytes, recentBytes, fileCount, latestSec]
+            var stackDir = new Stack<int>(128);
+            var stackDepth = new Stack<int>(128);
+            var stackBucket = new Stack<int>(128);
+
+            stackDir.Push(rootEntryIdx);
+            stackDepth.Push(0);
+            stackBucket.Push(rootEntryIdx);
+
+            lock (idx.SyncRoot)
+            {
+                while (stackDir.Count > 0)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    int cur = stackDir.Pop();
+                    int depth = stackDepth.Pop();
+                    int curBucket = stackBucket.Pop();
+                    report.DirsVisited++;
+
+                    int ch = idx.FirstChild[cur];
+                    while (ch >= 0)
+                    {
+                        byte f = idx.Flags[ch];
+                        if ((f & (byte)(VolumeEntryFlags.IsDeleted | VolumeEntryFlags.IsReparse)) == 0)
+                        {
+                            if ((f & (byte)VolumeEntryFlags.IsDir) != 0)
+                            {
+                                bool atRoot = depth == 0;
+                                string name = idx.GetName(ch);
+                                bool skip = SkipRootNames.Contains(name) && ((r.IsDriveRoot && atRoot) || string.Equals(name, "WinSxS", StringComparison.OrdinalIgnoreCase));
+                                if (!skip && atRoot && r.SkipChildren != null && r.SkipChildren.Contains(name)) skip = true;
+                                if (!skip && (!hasExcl || !CleanGuard.IsExcluded(idx.BuildPath(ch))))
+                                {
+                                    int nextDepth = depth + 1;
+                                    int nextBucket = nextDepth <= r.RollupDepth ? ch : curBucket;
+                                    stackDir.Push(ch);
+                                    stackDepth.Push(nextDepth);
+                                    stackBucket.Push(nextBucket);
+                                }
+                            }
+                            else if ((f & (byte)(VolumeEntryFlags.IsOfflineOrCloud | VolumeEntryFlags.IsSystem)) == 0)
+                            {
+                                long len = idx.LogicalSize[ch];
+                                uint wt = idx.ModTimeSec[ch];
+                                uint cr = idx.CreateTimeSec[ch];
+                                uint latest = wt > cr ? wt : cr;
+
+                                long[] st;
+                                if (!bucketStats.TryGetValue(curBucket, out st))
+                                {
+                                    st = new long[4];
+                                    bucketStats[curBucket] = st;
+                                }
+                                st[0] += len;
+                                st[2]++;
+                                if (latest > st[3]) st[3] = latest;
+
+                                if (latest >= cutoffSec)
+                                {
+                                    st[1] += len;
+                                    if (len >= RecentLargeFileMinBytes && (fileHeapCount < MaxRecentFiles || len > minKeptFile))
+                                    {
+                                        string fp = idx.BuildPath(ch);
+                                        if (!hasExcl || !CleanGuard.IsExcluded(fp))
+                                        {
+                                            List<FileRow> list;
+                                            if (!heap.TryGetValue(len, out list)) heap[len] = list = new List<FileRow>();
+                                            list.Add(new FileRow
+                                            {
+                                                Path = fp,
+                                                Size = len,
+                                                Modified = VolumeIndex.UnixSecToLocalDateTime(latest)
+                                            });
+                                            fileHeapCount++;
+                                            while (fileHeapCount > MaxRecentFiles)
+                                            {
+                                                var first = heap.First();
+                                                first.Value.RemoveAt(first.Value.Count - 1);
+                                                fileHeapCount--;
+                                                if (first.Value.Count == 0) heap.Remove(first.Key);
+                                            }
+                                            minKeptFile = heap.Count > 0 ? heap.Keys[0] : 0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        ch = idx.NextSibling[ch];
+                    }
+                }
+
+                foreach (var kv in bucketStats)
+                {
+                    string bp = idx.BuildPath(kv.Key);
+                    Bucket b;
+                    if (!buckets.TryGetValue(bp, out b))
+                    {
+                        b = new Bucket { Path = bp };
+                        buckets[bp] = b;
+                    }
+                    var st = kv.Value;
+                    b.TotalBytes += st[0];
+                    b.RecentBytes += st[1];
+                    b.FileCount += (int)st[2];
+                    DateTime lUtc = VolumeIndex.UnixSecToUtcDateTime((uint)st[3]);
+                    if (lUtc > b.LatestUtc) b.LatestUtc = lUtc;
+                }
+            }
+        }
+
         static string RollupPath(string normRoot, string currentDir, int maxDepth)
         {
             string normCur = currentDir.TrimEnd('\\');
@@ -535,6 +694,7 @@ namespace CleanPC.Pro
                                     Publisher = Convert.ToString(sub.GetValue("Publisher") ?? "").Trim(),
                                     InstallDate = dateDisplay,
                                     InstallLocation = Convert.ToString(sub.GetValue("InstallLocation") ?? "").Trim(),
+                                    DisplayIcon = Convert.ToString(sub.GetValue("DisplayIcon") ?? "").Trim(),
                                     Source = source,
                                     SizeBytes = sizeBytes,
                                     DateParsed = dateParsed

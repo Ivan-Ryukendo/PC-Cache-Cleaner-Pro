@@ -84,6 +84,8 @@
                     <Button Content="Scan" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" MinHeight="28" Margin="0,0,8,2"/>
                     <Button Content="Stop" Command="{Binding StopCommand}" MinHeight="28" Margin="0,0,8,2"/>
                     <Button Content="Export CSV" Command="{Binding ExportCsvCommand}" MinHeight="28" Margin="0,0,8,2"/>
+                    <Button Content="Release RAM" Command="{Binding ReleaseRamCommand}" MinHeight="28" Margin="0,0,8,2"
+                            ToolTip="Drop cached drive index and icon cache from memory immediately"/>
                 </WrapPanel>
 
                 <!-- Live scan mode pill + stats -->
@@ -267,9 +269,12 @@
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Border Width="10" Height="10" CornerRadius="2" Margin="0,0,7,0"
+                                                    <Image Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
+                                                           ui:AppIcon.Item="{Binding}"/>
+                                                    <Border Width="8" Height="8" CornerRadius="2" Margin="0,0,6,0"
                                                             VerticalAlignment="Center" Background="{Binding ColorHex}"/>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Style="{StaticResource Trim}"/>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
