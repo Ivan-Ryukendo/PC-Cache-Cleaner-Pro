@@ -93,12 +93,25 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <WrapPanel Grid.Row="0" Margin="0,4,0,8" VerticalAlignment="Center">
-                        <Path Data="{DynamicResource IconSearch}" Fill="{DynamicResource TextDimBrush}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Width="240" Text="{Binding AppSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,12,0"
+                        <Path Data="{DynamicResource IconSearch}" Fill="{DynamicResource TextDimBrush}" Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <TextBox Width="220" Text="{Binding AppSearch, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,4"
                                  ToolTip="Filter by program name, publisher, or install path"/>
-                        <Button Content="Uninstall Selected" Command="{Binding UninstallSelectedCommand}" MinHeight="28" Margin="0,0,6,0"/>
-                        <Button Content="Batch Queue Uninstall" Command="{Binding BatchUninstallCommand}" MinHeight="28" Margin="0,0,0,0"
+                        <Button Content="Uninstall Selected" Style="{StaticResource Primary}" Command="{Binding UninstallSelectedCommand}" MinHeight="28" Margin="0,0,6,4"/>
+                        <Button Content="Batch Queue Uninstall" Command="{Binding BatchUninstallCommand}" MinHeight="28" Margin="0,0,6,4"
                                 ToolTip="Runs checked apps sequentially, then shows ONE combined leftover review dialog"/>
+                        <Button Content="Forced Uninstall..." Command="{Binding ForcedUninstallCommand}" MinHeight="28" Margin="0,0,6,4"
+                                ToolTip="Scan leftovers for a broken, portable, or already-uninstalled app"/>
+                        <Button Content="Close Running App..." Command="{Binding CloseAppProcessesCommand}" MinHeight="28" Margin="0,0,10,4"
+                                ToolTip="Safely ask the selected running app to close (polite close first, second confirm for force)"/>
+                        <TextBlock Text="Scan depth:" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <ComboBox Width="100" MinHeight="26" Margin="0,0,10,4" VerticalContentAlignment="Center"
+                                  ItemsSource="{Binding ScanModes}" SelectedItem="{Binding SelectedScanMode, Mode=TwoWay}"
+                                  Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                                  BorderBrush="{DynamicResource BorderBrushX}"
+                                  ToolTip="Safe = exact install/uninstall/shortcuts/Publisher\\Product. Moderate = +Program Files/AppData/Run values. Advanced = +fuzzy matches."/>
+                        <CheckBox Content="Restore point before uninstall" IsChecked="{Binding CreateRestorePointBeforeUninstall, Mode=TwoWay}"
+                                  VerticalAlignment="Center" Margin="0,0,0,4"
+                                  ToolTip="Attempts to create a Windows System Restore point before launching the uninstaller"/>
                     </WrapPanel>
 
                     <Grid Grid.Row="1">

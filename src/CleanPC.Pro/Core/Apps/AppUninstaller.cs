@@ -48,6 +48,174 @@ namespace CleanPC.Pro
             return anchor;
         }
 
+        /// <summary>Builds a scan anchor for Forced Uninstall (broken, portable, or already-removed apps).</summary>
+        public static UninstallAnchor BuildForcedAnchor(string appName, string folderPath)
+        {
+            string cleanName = (appName ?? "").Trim();
+            string cleanDir = (folderPath ?? "").Trim().Trim('"');
+            if (cleanName.Length == 0 && cleanDir.Length > 0)
+            {
+                try { cleanName = Path.GetFileName(cleanDir.TrimEnd('\\')); } catch { cleanName = ""; }
+            }
+            var anchor = new UninstallAnchor
+            {
+                Name = cleanName,
+                InstallLocation = cleanDir
+            };
+            var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in InstalledAppCatalog.ExtractDistinctTokens(cleanName)) tokens.Add(t);
+            if (!string.IsNullOrEmpty(cleanDir))
+            {
+                try
+                {
+                    string leaf = Path.GetFileName(cleanDir.TrimEnd('\\'));
+                    foreach (var t in InstalledAppCatalog.ExtractDistinctTokens(leaf)) tokens.Add(t);
+                }
+                catch { }
+            }
+            anchor.Tokens = tokens.ToList();
+            return anchor;
+        }
+
+        public static List<LockHolder> FindAppProcesses(InstalledApp app)
+        {
+            if (app == null) return new List<LockHolder>();
+            return FindProcessesMatching(app.InstallLocation, app.Name);
+        }
+
+        public static List<LockHolder> FindProcessesInFolder(string folderPath)
+        {
+            if (string.IsNullOrWhiteSpace(folderPath)) return new List<LockHolder>();
+            return FindProcessesMatching(folderPath, null);
+        }
+
+        static List<LockHolder> FindProcessesMatching(string folderPath, string appName)
+        {
+            var result = new List<LockHolder>();
+            string normDir = "";
+            if (!string.IsNullOrWhiteSpace(folderPath))
+            {
+                try { normDir = Path.GetFullPath(folderPath.Trim().Trim('"')).TrimEnd('\\') + "\\"; } catch { }
+            }
+            string nameNorm = string.IsNullOrWhiteSpace(appName) ? "" : InstalledAppCatalog.NormalizeToken(appName);
+            string nameCompact = string.IsNullOrWhiteSpace(appName) ? "" : InstalledAppCatalog.CompactToken(appName);
+            var seen = new HashSet<int>();
+            int me = Process.GetCurrentProcess().Id;
+
+            foreach (var p in Process.GetProcesses())
+            {
+                using (p)
+                {
+                    try
+                    {
+                        if (p.Id <= 4 || p.Id == me || !seen.Add(p.Id)) continue;
+                        string exe = ProcessGuard.ImagePath(p.Id);
+                        bool match = false;
+                        if (normDir.Length > 4 && !string.IsNullOrEmpty(exe) && exe.StartsWith(normDir, StringComparison.OrdinalIgnoreCase))
+                            match = true;
+                        else if (nameNorm.Length >= 4)
+                        {
+                            string pNorm = InstalledAppCatalog.NormalizeToken(p.ProcessName);
+                            string pComp = InstalledAppCatalog.CompactToken(p.ProcessName);
+                            if (string.Equals(pNorm, nameNorm, StringComparison.OrdinalIgnoreCase) ||
+                                (nameCompact.Length >= 4 && string.Equals(pComp, nameCompact, StringComparison.OrdinalIgnoreCase)))
+                                match = true;
+                        }
+                        if (!match) continue;
+                        long ft = 0;
+                        try { ft = p.StartTime.ToFileTime(); } catch { }
+                        string prot = ProcessGuard.ProtectedReason(p.Id, p.ProcessName, exe, 0, null);
+                        result.Add(new LockHolder
+                        {
+                            Pid = p.Id,
+                            StartFileTime = ft,
+                            Name = p.ProcessName,
+                            ExePath = exe,
+                            ProtectedReason = prot
+                        });
+                    }
+                    catch { }
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Uses Restart Manager + folder process check to identify processes locking failed leftover paths.</summary>
+        public static List<LockHolder> FindProcessesHoldingPaths(IEnumerable<string> paths)
+        {
+            var holders = new List<LockHolder>();
+            var seen = new HashSet<int>();
+            var files = new List<string>();
+            if (paths == null) return holders;
+
+            foreach (var raw in paths)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                try
+                {
+                    if (File.Exists(raw) && files.Count < 64)
+                    {
+                        files.Add(raw);
+                    }
+                    else if (Directory.Exists(raw))
+                    {
+                        foreach (var h in FindProcessesInFolder(raw))
+                        {
+                            if (seen.Add(h.Pid)) holders.Add(h);
+                        }
+                        if (files.Count < 64)
+                        {
+                            var stack = new Stack<string>();
+                            stack.Push(raw);
+                            while (stack.Count > 0 && files.Count < 64)
+                            {
+                                string d = stack.Pop();
+                                try
+                                {
+                                    foreach (var fi in new DirectoryInfo(d).EnumerateFileSystemInfos())
+                                    {
+                                        if (CleanGuard.IsReparse(fi)) continue;
+                                        if ((fi.Attributes & FileAttributes.Directory) != 0)
+                                        {
+                                            if (stack.Count < 32) stack.Push(fi.FullName);
+                                        }
+                                        else
+                                        {
+                                            files.Add(fi.FullName);
+                                            if (files.Count >= 64) break;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (files.Count > 0)
+            {
+                string rmErr;
+                foreach (var rh in RestartManager.WhoHolds(files, out rmErr))
+                {
+                    if (rh.Pid <= 4 || !seen.Add(rh.Pid)) continue;
+                    string exe = ProcessGuard.ImagePath(rh.Pid);
+                    holders.Add(new LockHolder
+                    {
+                        Pid = rh.Pid,
+                        StartFileTime = rh.StartFileTime,
+                        Name = rh.AppName,
+                        ExePath = exe,
+                        Service = rh.Service,
+                        AppType = rh.AppType,
+                        ProtectedReason = ProcessGuard.ProtectedReason(rh.Pid, rh.AppName, exe, rh.AppType, rh.Service)
+                    });
+                }
+            }
+            return holders;
+        }
+
         public static bool RunUninstall(InstalledApp app, out string status)
         {
             if (app == null)
@@ -319,8 +487,8 @@ namespace CleanPC.Pro
             var chosen = items.Where(i => i != null && i.IsChecked && i.CanClean && !string.Equals(i.RiskText, "Protected", StringComparison.OrdinalIgnoreCase)).ToList();
             if (chosen.Count == 0) return;
 
-            var fsItems = chosen.Where(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase)).ToList();
-            var regItems = chosen.Where(i => string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase)).ToList();
+            var fsItems = chosen.Where(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase) && !string.Equals(i.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase)).ToList();
+            var regItems = chosen.Where(i => string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase) || string.Equals(i.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase)).ToList();
 
             foreach (var item in fsItems)
             {
@@ -343,7 +511,7 @@ namespace CleanPC.Pro
                 string backupErr;
                 bool backedUp = BackupCenter.BackupRegKeys(
                     "Uninstaller Leftovers",
-                    "Backup before removing " + regPaths.Count + " leftover registry key(s)",
+                    "Backup before removing " + regPaths.Count + " leftover registry item(s)",
                     regPaths,
                     out regBackup,
                     out backupErr);
@@ -358,18 +526,65 @@ namespace CleanPC.Pro
                 foreach (var r in regItems)
                 {
                     string err;
-                    if (DeleteRegistryKey(r.Path, out err))
+                    bool ok = string.Equals(r.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase)
+                        ? DeleteRegistryValue(r.Path, r.RegistryValueName, out err)
+                        : DeleteRegistryKey(r.Path, out err);
+                    if (ok)
                     {
                         deletedRegKeys++;
-                        Log.Write("DELETED leftover reg key: " + r.Path);
+                        Log.Write("DELETED leftover reg " + r.Kind + ": " + r.Path + (string.IsNullOrEmpty(r.RegistryValueName) ? "" : (" [" + r.RegistryValueName + "]")));
                     }
                     else
                     {
                         errors.Add(r.Path + ": " + err);
-                        Log.Write("SKIP leftover reg key " + r.Path + ": " + err);
+                        Log.Write("SKIP leftover reg " + r.Kind + " " + r.Path + ": " + err);
                     }
                 }
             }
+        }
+
+        static bool DeleteRegistryValue(string fullKeyPath, string valueName, out string err)
+        {
+            err = "";
+            if (string.IsNullOrWhiteSpace(fullKeyPath) || string.IsNullOrWhiteSpace(valueName))
+            {
+                err = "empty key path or value name";
+                return false;
+            }
+            int idx = fullKeyPath.IndexOf('\\');
+            if (idx <= 0 || idx >= fullKeyPath.Length - 1) { err = "invalid registry path"; return false; }
+            string hiveName = fullKeyPath.Substring(0, idx).ToUpperInvariant();
+            string subPath = fullKeyPath.Substring(idx + 1).Trim('\\');
+            RegistryHive hive;
+            RegistryView view = RegistryView.Default;
+            switch (hiveName)
+            {
+                case "HKCU":
+                case "HKEY_CURRENT_USER": hive = RegistryHive.CurrentUser; break;
+                case "HKLM":
+                case "HKEY_LOCAL_MACHINE":
+                    hive = RegistryHive.LocalMachine;
+                    view = subPath.IndexOf(@"WOW6432Node\", StringComparison.OrdinalIgnoreCase) >= 0 ? RegistryView.Registry32 : RegistryView.Registry64;
+                    break;
+                default:
+                    err = "unsupported registry hive '" + hiveName + "'";
+                    return false;
+            }
+            try
+            {
+                string openPath = subPath;
+                if (hive == RegistryHive.LocalMachine && view == RegistryView.Registry32 &&
+                    openPath.StartsWith(@"SOFTWARE\WOW6432Node\", StringComparison.OrdinalIgnoreCase))
+                    openPath = @"SOFTWARE\" + openPath.Substring(@"SOFTWARE\WOW6432Node\".Length);
+                using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
+                using (var k = baseKey.OpenSubKey(openPath, true))
+                {
+                    if (k == null) { err = "key not found"; return false; }
+                    k.DeleteValue(valueName, false);
+                }
+                return true;
+            }
+            catch (Exception e) { err = e.Message; return false; }
         }
 
         static bool DeleteRegistryKey(string fullPath, out string err)

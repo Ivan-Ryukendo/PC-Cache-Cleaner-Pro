@@ -125,6 +125,38 @@ namespace CleanPC.Pro
             var found = OrphanLeftoverScanner.ScanOrphanedInRoots(new[] { scanRoot }, known, 30, CancellationToken.None);
             Check("OrphanScanner finds only >=30d unknown folder", found.Count == 1 && found[0].Name == "ForgottenOldApp", "count=" + found.Count);
             Check("OrphanScanner leaves hit unticked with Review badge", found.Count == 1 && !found[0].IsChecked && found[0].RiskText == "Review");
+
+            // v1.5.1: BuildForcedAnchor + 2-level Publisher\Product + Safe vs Advanced scan modes
+            string forcedRoot = Path.Combine(dir, "forced-roots");
+            string pubProduct = Path.Combine(forcedRoot, @"AcmeCorp\WidgetPro");
+            string fuzzyDir = Path.Combine(forcedRoot, "widgetpro-extra-helper");
+            Directory.CreateDirectory(pubProduct);
+            Directory.CreateDirectory(fuzzyDir);
+            File.WriteAllText(Path.Combine(pubProduct, "cfg.json"), "{}");
+            File.WriteAllText(Path.Combine(fuzzyDir, "tmp.dat"), "123");
+            var forcedAnchor = AppUninstaller.BuildForcedAnchor("WidgetPro", "");
+            forcedAnchor.Publisher = "AcmeCorp";
+            var safeHits = OrphanLeftoverScanner.ScanAfterUninstallInRoots(forcedAnchor, new[] { forcedRoot }, LeftoverScanMode.Safe, CancellationToken.None);
+            Check("Forced Safe scan finds exact Publisher\\Product and skips fuzzy",
+                safeHits.Count == 1 && string.Equals(safeHits[0].Path, pubProduct, StringComparison.OrdinalIgnoreCase),
+                string.Join(" | ", safeHits.Select(h => h.Path)));
+            var advHits = OrphanLeftoverScanner.ScanAfterUninstallInRoots(forcedAnchor, new[] { forcedRoot }, LeftoverScanMode.Advanced, CancellationToken.None);
+            Check("Forced Advanced scan finds both Publisher\\Product and fuzzy (all unticked)",
+                advHits.Count == 2 && advHits.All(h => !h.IsChecked),
+                string.Join(" | ", advHits.Select(h => h.Path)));
+
+            // v1.5.1: ProcessGuard never allows closing CleanPC-Pro or explorer.exe
+            Check("ProcessGuard blocks CleanPC-Pro", ProcessGuard.ProtectedReason(System.Diagnostics.Process.GetCurrentProcess().Id, "CleanPC-Pro", AppInfo.ExePath, 0, null) != null);
+            Check("ProcessGuard blocks explorer.exe", ProcessGuard.ProtectedReason(99999, "explorer.exe", @"C:\Windows\explorer.exe", 0, null) != null);
+            var appSelf = new InstalledApp { Name = "CleanPC-Pro", InstallLocation = AppInfo.ExeDir };
+            Check("FindAppProcesses never returns CleanPC-Pro itself", AppUninstaller.FindAppProcesses(appSelf).All(h => h.Pid != System.Diagnostics.Process.GetCurrentProcess().Id));
+
+            // v1.5.1: NavItem.TooltipText combines Title, Badge and Description
+            var nav = new CleanPC.Pro.Ui.NavItem { Title = "Cleanup", Description = "Caches and temp" };
+            nav.Badge = "12";
+            Check("NavItem.TooltipText includes title, badge and description",
+                nav.TooltipText.Contains("Cleanup") && nav.TooltipText.Contains("(12)") && nav.TooltipText.Contains("Caches and temp"),
+                nav.TooltipText);
         }
 
         static void SafeRegistryTests()

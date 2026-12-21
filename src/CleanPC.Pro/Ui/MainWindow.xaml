@@ -19,26 +19,53 @@
                             <TextBlock x:Name="grpHdr" Text="{Binding Group}" FontSize="11" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextDimBrush}" Margin="12,10,8,3"
                                        Visibility="Collapsed"/>
+                            <Rectangle x:Name="grpSep" Height="1" Margin="12,5" Fill="{DynamicResource BorderBrushX}"
+                                       Visibility="Collapsed"/>
                             <Border x:Name="bd" CornerRadius="6" Padding="10,7" Margin="6,0" Background="Transparent" Cursor="Hand"
-                                    ToolTip="{Binding Description}"
+                                    ToolTip="{Binding TooltipText}"
                                     AutomationProperties.Name="{Binding Title}"
                                     AutomationProperties.HelpText="{Binding Description}">
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Right" Background="{DynamicResource AccentBrush}" CornerRadius="9"
-                                            Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
-                                            Visibility="{Binding HasBadge, Converter={StaticResource B2V}}">
-                                        <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource AccentFgBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
-                                    </Border>
-                                    <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="4,0,0,0" VerticalAlignment="Center"
-                                             Visibility="{Binding IsBusy, Converter={StaticResource B2V}}" ToolTip="Working..."/>
-                                    <Path x:Name="ico" DockPanel.Dock="Left" Width="16" Height="16" Stretch="Uniform" SnapsToDevicePixels="True"
-                                          Fill="{DynamicResource TextDimBrush}" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                                    <TextBlock x:Name="ttl" Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               Visibility="{Binding DataContext.SidebarLabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                </DockPanel>
+                                <Grid>
+                                    <!-- Expanded layout -->
+                                    <DockPanel x:Name="expandedPanel">
+                                        <Border DockPanel.Dock="Right" Background="{DynamicResource AccentBrush}" CornerRadius="9"
+                                                Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                Visibility="{Binding HasBadge, Converter={StaticResource B2V}}">
+                                            <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource AccentFgBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                        </Border>
+                                        <Ellipse DockPanel.Dock="Right" Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                 Visibility="{Binding IsBusy, Converter={StaticResource B2V}}" ToolTip="Working..."/>
+                                        <Path x:Name="ico" DockPanel.Dock="Left" Width="16" Height="16" Stretch="Uniform" SnapsToDevicePixels="True"
+                                              Fill="{DynamicResource TextDimBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock x:Name="ttl" Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <!-- Collapsed layout: centered icon + corner badge overlay (never hides or clips the icon) -->
+                                    <Grid x:Name="collapsedPanel" Width="34" Height="24" HorizontalAlignment="Center" Visibility="Collapsed">
+                                        <Path x:Name="icoCollapsed" Width="18" Height="18" Stretch="Uniform" SnapsToDevicePixels="True"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Fill="{DynamicResource TextDimBrush}"/>
+                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-5,0"
+                                                CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
+                                                Background="{DynamicResource AccentBrush}"
+                                                Visibility="{Binding HasBadge, Converter={StaticResource B2V}}">
+                                            <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource AccentFgBrush}"
+                                                       FontSize="9" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap"/>
+                                        </Border>
+                                        <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}"
+                                                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-1"
+                                                 Visibility="{Binding IsBusy, Converter={StaticResource B2V}}" ToolTip="Working..."/>
+                                    </Grid>
+                                </Grid>
                             </Border>
                         </StackPanel>
                         <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.SidebarCollapsed, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter TargetName="expandedPanel" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="collapsedPanel" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="bd" Property="Padding" Value="0,7"/>
+                                <Setter TargetName="bd" Property="Margin" Value="5,1"/>
+                            </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsGroupFirst}" Value="True"/>
@@ -46,34 +73,43 @@
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="grpHdr" Property="Visibility" Value="Visible"/>
                             </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsGroupFirst}" Value="True"/>
+                                    <Condition Binding="{Binding IsFirstOverall}" Value="False"/>
+                                    <Condition Binding="{Binding DataContext.SidebarCollapsed, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="grpSep" Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="bd" Property="Background" Value="{DynamicResource NavActiveBgBrush}"/>
                                 <Setter TargetName="ico" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="icoCollapsed" Property="Fill" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="ttl" Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="bd" Property="BorderThickness" Value="1"/>
                             </Trigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconClean"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconClean}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconGrowth"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconGrowth}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconHistory"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconHistory}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconOwners"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconOwners}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconApps"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconApps}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconMonitor"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconMonitor}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconStartup"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconStartup}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconRegistry"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconRegistry}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconSecurity"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconSecurity}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconReport"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconReport}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconProfiles"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconProfiles}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconLarge"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconLarge}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconDuplicates"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconDuplicates}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconDev"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconDev}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconRelocate"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconRelocate}"/></DataTrigger>
-                            <DataTrigger Binding="{Binding IconKey}" Value="IconSettings"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconSettings}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconClean"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconClean}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconClean}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconGrowth"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconGrowth}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconGrowth}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconHistory"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconHistory}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconHistory}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconOwners"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconOwners}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconOwners}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconApps"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconApps}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconApps}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconMonitor"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconMonitor}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconMonitor}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconStartup"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconStartup}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconStartup}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconRegistry"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconRegistry}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconRegistry}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconSecurity"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconSecurity}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconSecurity}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconReport"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconReport}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconReport}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconProfiles"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconProfiles}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconProfiles}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconLarge"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconLarge}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconLarge}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconDuplicates"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconDuplicates}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconDuplicates}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconDev"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconDev}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconDev}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconRelocate"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconRelocate}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconRelocate}"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconSettings"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconSettings}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconSettings}"/></DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -90,7 +126,18 @@
         <!-- LEFT SIDEBAR -->
         <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="8,10,8,6">
+                <DockPanel DockPanel.Dock="Top">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Setter Property="Margin" Value="8,10,8,6"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SidebarCollapsed}" Value="True">
+                                    <Setter Property="Margin" Value="0,10,0,6"/>
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
                     <Button DockPanel.Dock="Left" Command="{Binding ToggleSidebarCommand}" MinWidth="34" MinHeight="30" Padding="6,4" Margin="0"
                             ToolTip="Collapse / expand sidebar (Ctrl+B)" AutomationProperties.Name="Toggle sidebar">
                         <Path Data="{DynamicResource IconMenu}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource TextBrush}" SnapsToDevicePixels="True"/>

@@ -7,6 +7,8 @@ using Microsoft.Win32;
 
 namespace CleanPC.Pro
 {
+    public enum LeftoverScanMode { Safe, Moderate, Advanced }
+
     public class LeftoverItem : ObservableObject
     {
         bool _isChecked;
@@ -31,6 +33,7 @@ namespace CleanPC.Pro
         public string Reason { get; set; } = "";
         public string RiskText { get; set; } = "Review";
         public string ActionCommand { get; set; } = "";
+        public string RegistryValueName { get; set; } = "";
 
         public string TooltipTitle { get { return string.IsNullOrEmpty(Name) ? Path : Name; } }
         public string TooltipWhat
@@ -46,7 +49,7 @@ namespace CleanPC.Pro
             {
                 if (!CanClean || string.Equals(RiskText, "Protected", StringComparison.OrdinalIgnoreCase))
                     return "Locked as protected — CleanPC Pro will not delete or modify this item.";
-                if (string.Equals(Kind, "Registry", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(Kind, "Registry", StringComparison.OrdinalIgnoreCase) || string.Equals(Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase))
                     return "Backed up to Backup Center first before deleting. You can restore it if needed.";
                 if (string.Equals(Kind, "BrowserData", StringComparison.OrdinalIgnoreCase))
                     return "Moved to the Recycle Bin. May contain Bookmarks, History, Cookies, or saved Logins.";
@@ -97,6 +100,15 @@ namespace CleanPC.Pro
             IList<InstalledApp> remainingApps,
             CancellationToken ct)
         {
+            return ScanAfterUninstall(anchors, remainingApps, LeftoverScanMode.Moderate, ct);
+        }
+
+        public static List<LeftoverItem> ScanAfterUninstall(
+            IList<UninstallAnchor> anchors,
+            IList<InstalledApp> remainingApps,
+            LeftoverScanMode mode,
+            CancellationToken ct)
+        {
             var results = new List<LeftoverItem>();
             if (anchors == null || anchors.Count == 0) return results;
 
@@ -119,12 +131,29 @@ namespace CleanPC.Pro
                 }
             }
 
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var fsRoots = new[]
             {
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                localAppData,
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow")
+            };
+
+            var programRoots = new List<string>();
+            if (!string.IsNullOrEmpty(localAppData)) programRoots.Add(Path.Combine(localAppData, "Programs"));
+            string pf64 = Environment.GetEnvironmentVariable("ProgramW6432");
+            if (string.IsNullOrEmpty(pf64)) pf64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            if (!string.IsNullOrEmpty(pf64)) programRoots.Add(pf64);
+            if (!string.IsNullOrEmpty(pf86) && !string.Equals(pf86, pf64, StringComparison.OrdinalIgnoreCase)) programRoots.Add(pf86);
+
+            var shortcutRoots = new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
             };
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -143,7 +172,7 @@ namespace CleanPC.Pro
                 catch { }
                 string locLeafNorm = InstalledAppCatalog.NormalizeToken(locLeaf);
 
-                // 1. Remaining InstallLocation itself
+                // SAFE (1): Remaining InstallLocation itself
                 if (!string.IsNullOrWhiteSpace(anchor.InstallLocation) && Directory.Exists(anchor.InstallLocation))
                 {
                     string why;
@@ -166,51 +195,45 @@ namespace CleanPC.Pro
                     }
                 }
 
-                // 2. AppData / ProgramData roots
-                foreach (var root in fsRoots)
+                // SAFE (2): Remaining Uninstall registry key (e.g. broken or forced uninstall)
+                if (!string.IsNullOrWhiteSpace(anchor.RegistryKeyPath) && RegistryKeyExists(anchor.RegistryKeyPath) && seen.Add(anchor.RegistryKeyPath))
                 {
-                    if (ct.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                    try
+                    results.Add(new LeftoverItem
                     {
-                        foreach (var di in new DirectoryInfo(root).EnumerateDirectories())
-                        {
-                            if (ct.IsCancellationRequested) break;
-                            if (CleanGuard.IsReparse(di)) continue;
-                            if (ProtectedVendorDirs.Contains(di.Name)) continue;
-                            if (remainingTokens.Contains(InstalledAppCatalog.NormalizeToken(di.Name)) ||
-                                remainingTokens.Contains(InstalledAppCatalog.CompactToken(di.Name)))
-                                continue;
-
-                            string conf = MatchConfidence(di.Name, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
-                            if (conf == null) continue;
-
-                            string why;
-                            if (!LeftoverGuard.Check(di.FullName, out why)) continue;
-                            if (!seen.Add(di.FullName)) continue;
-
-                            long sz = CleanOps.DirSize(di.FullName, ct, null);
-                            results.Add(new LeftoverItem
-                            {
-                                IsChecked = false,
-                                Kind = "Folder",
-                                Name = di.Name,
-                                Path = di.FullName,
-                                SizeBytes = sz,
-                                Confidence = conf,
-                                LastModified = GetTreeLastWrite(di, ct),
-                                CanClean = true,
-                                RiskText = "Review",
-                                Reason = "Matched uninstalled app '" + anchor.Name + "' (" + conf + " confidence)."
-                            });
-                        }
-                    }
-                    catch { }
+                        IsChecked = false,
+                        Kind = "Registry",
+                        Name = anchor.Name + " (Uninstall entry)",
+                        Path = anchor.RegistryKeyPath,
+                        SizeBytes = 0,
+                        Confidence = "High",
+                        LastModified = DateTime.MinValue,
+                        CanClean = true,
+                        RiskText = "Review",
+                        Reason = "Uninstall registry entry remained for '" + anchor.Name + "'. Backed up before deletion."
+                    });
                 }
 
-                // 3. Registry leftovers: HKCU\Software & HKLM\Software
-                ScanRegSoftwareRoot(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, seen, results, ct);
-                ScanRegSoftwareRoot(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, seen, results, ct);
-                ScanRegSoftwareRoot(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, seen, results, ct);
+                // SAFE (3): Start Menu & Desktop .lnk shortcuts pointing into InstallLocation or exact app name
+                ScanShortcutLeftovers(shortcutRoots, anchor, fullNorm, compactName, seen, results, ct);
+
+                // SAFE (4) & MODERATE (8) & ADVANCED (10): AppData / ProgramData roots (exact 2-level <Publisher>\<Product> + top-level)
+                ScanFsRootsForAnchor(fsRoots, anchor, fullNorm, compactName, locLeafNorm, remainingTokens, mode, seen, results, ct);
+
+                // SAFE (5) & MODERATE (8): HKCU\Software & HKLM\Software (exact 2-level <Publisher>\<Product> + top-level)
+                ScanRegSoftwareRoot(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, mode, seen, results, ct);
+                ScanRegSoftwareRoot(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, mode, seen, results, ct);
+                ScanRegSoftwareRoot(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM", @"SOFTWARE", anchor, fullNorm, compactName, locLeafNorm, remainingTokens, mode, seen, results, ct);
+
+                if (mode != LeftoverScanMode.Safe)
+                {
+                    // MODERATE (6 & 7): Local\Programs\<App>, Program Files\<App>, Program Files (x86)\<App>
+                    ScanProgramRootsForAnchor(programRoots, anchor, fullNorm, compactName, locLeafNorm, remainingTokens, mode, seen, results, ct);
+
+                    // MODERATE (9): Leftover Run startup values pointing inside InstallLocation
+                    ScanRunValuesForAnchor(RegistryHive.CurrentUser, RegistryView.Default, "HKCU", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", anchor, seen, results, ct);
+                    ScanRunValuesForAnchor(RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", anchor, seen, results, ct);
+                    ScanRunValuesForAnchor(RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", anchor, seen, results, ct);
+                }
             }
 
             results.Sort((a, b) =>
@@ -220,6 +243,358 @@ namespace CleanPC.Pro
                 return b.SizeBytes.CompareTo(a.SizeBytes);
             });
             return results;
+        }
+
+        /// <summary>Testable helper for unit tests: scans the provided filesystem roots (including 2-level Publisher\Product).</summary>
+        public static List<LeftoverItem> ScanAfterUninstallInRoots(
+            UninstallAnchor anchor,
+            IEnumerable<string> fsRoots,
+            LeftoverScanMode mode,
+            CancellationToken ct)
+        {
+            var results = new List<LeftoverItem>();
+            if (anchor == null || fsRoots == null) return results;
+            string fullNorm = InstalledAppCatalog.NormalizeToken(anchor.Name);
+            string compactName = InstalledAppCatalog.CompactToken(anchor.Name);
+            string locLeaf = "";
+            try { if (!string.IsNullOrWhiteSpace(anchor.InstallLocation)) locLeaf = Path.GetFileName(anchor.InstallLocation.TrimEnd('\\')); } catch { }
+            string locLeafNorm = InstalledAppCatalog.NormalizeToken(locLeaf);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var remaining = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ScanFsRootsForAnchor(fsRoots, anchor, fullNorm, compactName, locLeafNorm, remaining, mode, seen, results, ct);
+            results.Sort((a, b) =>
+            {
+                int cmp = ConfidenceRank(a.Confidence).CompareTo(ConfidenceRank(b.Confidence));
+                if (cmp != 0) return cmp;
+                return b.SizeBytes.CompareTo(a.SizeBytes);
+            });
+            return results;
+        }
+
+        static void ScanFsRootsForAnchor(
+            IEnumerable<string> fsRoots,
+            UninstallAnchor anchor,
+            string fullNorm,
+            string compactName,
+            string locLeafNorm,
+            HashSet<string> remainingTokens,
+            LeftoverScanMode mode,
+            HashSet<string> seen,
+            List<LeftoverItem> results,
+            CancellationToken ct)
+        {
+            if (fsRoots == null) return;
+            string pubNorm = InstalledAppCatalog.NormalizeToken(anchor.Publisher ?? "");
+            string pubCompact = InstalledAppCatalog.CompactToken(anchor.Publisher ?? "");
+
+            foreach (var root in fsRoots)
+            {
+                if (ct.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var di in new DirectoryInfo(root).EnumerateDirectories())
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        if (CleanGuard.IsReparse(di)) continue;
+
+                        string dirNorm = InstalledAppCatalog.NormalizeToken(di.Name);
+                        string dirCompact = InstalledAppCatalog.CompactToken(di.Name);
+
+                        // Safe (4): Exact 2-level <Publisher>\<Product> (safe even under major vendor names because we only inspect the child folder)
+                        bool pubMatch = !string.IsNullOrEmpty(pubNorm) && pubNorm.Length >= 3 &&
+                            (string.Equals(dirNorm, pubNorm, StringComparison.OrdinalIgnoreCase) ||
+                             (pubCompact.Length >= 4 && string.Equals(dirCompact, pubCompact, StringComparison.OrdinalIgnoreCase)) ||
+                             pubNorm.Contains(dirNorm) && dirNorm.Length >= 4);
+                        if (pubMatch || ProtectedVendorDirs.Contains(di.Name))
+                        {
+                            if (pubMatch)
+                            {
+                                try
+                                {
+                                    foreach (var child in di.EnumerateDirectories())
+                                    {
+                                        if (ct.IsCancellationRequested) break;
+                                        if (CleanGuard.IsReparse(child)) continue;
+                                        if (ProtectedVendorDirs.Contains(child.Name)) continue;
+                                        if (remainingTokens.Contains(InstalledAppCatalog.NormalizeToken(child.Name)) ||
+                                            remainingTokens.Contains(InstalledAppCatalog.CompactToken(child.Name)))
+                                            continue;
+                                        string childConf = MatchConfidence(child.Name, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
+                                        if (childConf == null || !IsAllowedByMode(childConf, mode)) continue;
+                                        string childWhy;
+                                        if (!LeftoverGuard.Check(child.FullName, out childWhy) || !seen.Add(child.FullName)) continue;
+                                        long csz = CleanOps.DirSize(child.FullName, ct, null);
+                                        results.Add(new LeftoverItem
+                                        {
+                                            IsChecked = false,
+                                            Kind = "Folder",
+                                            Name = di.Name + "\\" + child.Name,
+                                            Path = child.FullName,
+                                            SizeBytes = csz,
+                                            Confidence = childConf,
+                                            LastModified = GetTreeLastWrite(child, ct),
+                                            CanClean = true,
+                                            RiskText = "Review",
+                                            Reason = "Matched publisher\\product folder for '" + anchor.Name + "' (" + childConf + " confidence)."
+                                        });
+                                    }
+                                }
+                                catch { }
+                            }
+                            if (ProtectedVendorDirs.Contains(di.Name)) continue;
+                        }
+
+                        if (remainingTokens.Contains(dirNorm) || remainingTokens.Contains(dirCompact)) continue;
+
+                        string conf = MatchConfidence(di.Name, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
+                        if (conf == null || !IsAllowedByMode(conf, mode)) continue;
+                        if (mode == LeftoverScanMode.Safe && conf != "High") continue;
+
+                        string why;
+                        if (!LeftoverGuard.Check(di.FullName, out why) || !seen.Add(di.FullName)) continue;
+
+                        long sz = CleanOps.DirSize(di.FullName, ct, null);
+                        results.Add(new LeftoverItem
+                        {
+                            IsChecked = false,
+                            Kind = "Folder",
+                            Name = di.Name,
+                            Path = di.FullName,
+                            SizeBytes = sz,
+                            Confidence = conf,
+                            LastModified = GetTreeLastWrite(di, ct),
+                            CanClean = true,
+                            RiskText = "Review",
+                            Reason = "Matched uninstalled app '" + anchor.Name + "' (" + conf + " confidence)."
+                        });
+                    }
+                }
+                catch { }
+            }
+        }
+
+        static void ScanProgramRootsForAnchor(
+            IEnumerable<string> programRoots,
+            UninstallAnchor anchor,
+            string fullNorm,
+            string compactName,
+            string locLeafNorm,
+            HashSet<string> remainingTokens,
+            LeftoverScanMode mode,
+            HashSet<string> seen,
+            List<LeftoverItem> results,
+            CancellationToken ct)
+        {
+            foreach (var root in programRoots)
+            {
+                if (ct.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var di in new DirectoryInfo(root).EnumerateDirectories())
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        if (CleanGuard.IsReparse(di)) continue;
+                        if (ProtectedVendorDirs.Contains(di.Name)) continue;
+                        string dirNorm = InstalledAppCatalog.NormalizeToken(di.Name);
+                        string dirCompact = InstalledAppCatalog.CompactToken(di.Name);
+                        if (remainingTokens.Contains(dirNorm) || remainingTokens.Contains(dirCompact)) continue;
+
+                        string conf = MatchConfidence(di.Name, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
+                        if (conf == null || !IsAllowedByMode(conf, mode)) continue;
+
+                        string why;
+                        if (!LeftoverGuard.Check(di.FullName, out why) || !seen.Add(di.FullName)) continue;
+
+                        long sz = CleanOps.DirSize(di.FullName, ct, null);
+                        results.Add(new LeftoverItem
+                        {
+                            IsChecked = false,
+                            Kind = "Folder",
+                            Name = di.Name,
+                            Path = di.FullName,
+                            SizeBytes = sz,
+                            Confidence = conf,
+                            LastModified = GetTreeLastWrite(di, ct),
+                            CanClean = true,
+                            RiskText = "Review",
+                            Reason = "Program folder matched '" + anchor.Name + "' (" + conf + " confidence)."
+                        });
+                    }
+                }
+                catch { }
+            }
+        }
+
+        static void ScanShortcutLeftovers(
+            IEnumerable<string> shortcutRoots,
+            UninstallAnchor anchor,
+            string fullNorm,
+            string compactName,
+            HashSet<string> seen,
+            List<LeftoverItem> results,
+            CancellationToken ct)
+        {
+            string locPrefix = "";
+            if (!string.IsNullOrWhiteSpace(anchor.InstallLocation))
+            {
+                try { locPrefix = Path.GetFullPath(anchor.InstallLocation).TrimEnd('\\') + "\\"; } catch { }
+            }
+            foreach (var root in shortcutRoots)
+            {
+                if (ct.IsCancellationRequested || string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var fi in new DirectoryInfo(root).EnumerateFiles("*.lnk", SearchOption.AllDirectories))
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        if (CleanGuard.IsReparse(fi)) continue;
+                        string baseName = Path.GetFileNameWithoutExtension(fi.Name);
+                        string norm = InstalledAppCatalog.NormalizeToken(baseName);
+                        string compact = InstalledAppCatalog.CompactToken(baseName);
+                        bool nameExact = (fullNorm.Length >= 3 && string.Equals(norm, fullNorm, StringComparison.OrdinalIgnoreCase)) ||
+                                         (compactName.Length >= 4 && string.Equals(compact, compactName, StringComparison.OrdinalIgnoreCase));
+                        bool targetMatch = false;
+                        if (!nameExact && locPrefix.Length > 4)
+                        {
+                            string target = ResolveLnkTarget(fi.FullName);
+                            if (!string.IsNullOrEmpty(target) && target.StartsWith(locPrefix, StringComparison.OrdinalIgnoreCase))
+                                targetMatch = true;
+                        }
+                        if (!nameExact && !targetMatch) continue;
+                        string why;
+                        if (!LeftoverGuard.Check(fi.FullName, out why) || !seen.Add(fi.FullName)) continue;
+                        results.Add(new LeftoverItem
+                        {
+                            IsChecked = false,
+                            Kind = "File",
+                            Name = fi.Name,
+                            Path = fi.FullName,
+                            SizeBytes = fi.Length,
+                            Confidence = "High",
+                            LastModified = fi.LastWriteTimeUtc,
+                            CanClean = true,
+                            RiskText = "Review",
+                            Reason = targetMatch ? ("Shortcut points inside removed folder of '" + anchor.Name + "'.") : ("Shortcut name exactly matches '" + anchor.Name + "'.")
+                        });
+                    }
+                }
+                catch { }
+            }
+        }
+
+        static string ResolveLnkTarget(string lnkPath)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                if (t == null) return null;
+                object shell = Activator.CreateInstance(t);
+                try
+                {
+                    object shortcut = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                    if (shortcut == null) return null;
+                    try
+                    {
+                        object tp = shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
+                        string s = tp as string;
+                        return string.IsNullOrWhiteSpace(s) ? null : s;
+                    }
+                    finally { if (System.Runtime.InteropServices.Marshal.IsComObject(shortcut)) System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut); }
+                }
+                finally { if (System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.ReleaseComObject(shell); }
+            }
+            catch { return null; }
+        }
+
+        static void ScanRunValuesForAnchor(
+            RegistryHive hive,
+            RegistryView view,
+            string hiveLabel,
+            string subKey,
+            UninstallAnchor anchor,
+            HashSet<string> seen,
+            List<LeftoverItem> results,
+            CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(anchor.InstallLocation)) return;
+            string locPrefix;
+            try { locPrefix = Path.GetFullPath(anchor.InstallLocation).TrimEnd('\\') + "\\"; } catch { return; }
+            if (locPrefix.Length <= 4) return;
+            try
+            {
+                string openPath = subKey;
+                if (hive == RegistryHive.LocalMachine && view == RegistryView.Registry32 &&
+                    openPath.StartsWith(@"SOFTWARE\WOW6432Node\", StringComparison.OrdinalIgnoreCase))
+                {
+                    openPath = @"SOFTWARE\" + openPath.Substring(@"SOFTWARE\WOW6432Node\".Length);
+                }
+                using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
+                using (var k = baseKey.OpenSubKey(openPath, false))
+                {
+                    if (k == null) return;
+                    string fullKey = hiveLabel + @"\" + subKey;
+                    foreach (var valName in k.GetValueNames())
+                    {
+                        if (ct.IsCancellationRequested || string.IsNullOrEmpty(valName)) continue;
+                        string raw = Convert.ToString(k.GetValue(valName) ?? "");
+                        string exe = SafeRegistryScanner.ParseCommandExe(raw);
+                        if (string.IsNullOrEmpty(exe)) continue;
+                        if (!exe.StartsWith(locPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        string id = fullKey + "|" + valName;
+                        if (!seen.Add(id)) continue;
+                        results.Add(new LeftoverItem
+                        {
+                            IsChecked = false,
+                            Kind = "RegistryValue",
+                            Name = valName + " (Run value)",
+                            Path = fullKey,
+                            RegistryValueName = valName,
+                            SizeBytes = 0,
+                            Confidence = "High",
+                            LastModified = DateTime.MinValue,
+                            CanClean = true,
+                            RiskText = "Review",
+                            Reason = "Startup entry points inside '" + anchor.InstallLocation + "'. Backed up before deleting this single value."
+                        });
+                    }
+                }
+            }
+            catch { }
+        }
+
+        static bool RegistryKeyExists(string fullPath)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath)) return false;
+            int idx = fullPath.IndexOf('\\');
+            if (idx <= 0 || idx >= fullPath.Length - 1) return false;
+            string hiveName = fullPath.Substring(0, idx).ToUpperInvariant();
+            string subPath = fullPath.Substring(idx + 1).Trim('\\');
+            RegistryHive hive;
+            RegistryView view = RegistryView.Default;
+            if (hiveName == "HKCU" || hiveName == "HKEY_CURRENT_USER") hive = RegistryHive.CurrentUser;
+            else if (hiveName == "HKLM" || hiveName == "HKEY_LOCAL_MACHINE")
+            {
+                hive = RegistryHive.LocalMachine;
+                view = subPath.IndexOf(@"WOW6432Node\", StringComparison.OrdinalIgnoreCase) >= 0 ? RegistryView.Registry32 : RegistryView.Registry64;
+            }
+            else return false;
+            try
+            {
+                if (hive == RegistryHive.LocalMachine && view == RegistryView.Registry32 &&
+                    subPath.StartsWith(@"SOFTWARE\WOW6432Node\", StringComparison.OrdinalIgnoreCase))
+                    subPath = @"SOFTWARE\" + subPath.Substring(@"SOFTWARE\WOW6432Node\".Length);
+                using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
+                using (var k = baseKey.OpenSubKey(subPath, false))
+                    return k != null;
+            }
+            catch { return false; }
+        }
+
+        static bool IsAllowedByMode(string confidence, LeftoverScanMode mode)
+        {
+            if (mode == LeftoverScanMode.Safe) return string.Equals(confidence, "High", StringComparison.OrdinalIgnoreCase);
+            if (mode == LeftoverScanMode.Moderate) return !string.Equals(confidence, "Low", StringComparison.OrdinalIgnoreCase);
+            return true;
         }
 
         static void ScanRegSoftwareRoot(
@@ -232,6 +607,7 @@ namespace CleanPC.Pro
             string compactName,
             string locLeafNorm,
             HashSet<string> remainingTokens,
+            LeftoverScanMode mode,
             HashSet<string> seen,
             List<LeftoverItem> results,
             CancellationToken ct)
@@ -239,6 +615,8 @@ namespace CleanPC.Pro
             string displayPrefix = (hive == RegistryHive.LocalMachine && view == RegistryView.Registry32)
                 ? hiveLabel + @"\SOFTWARE\WOW6432Node\"
                 : hiveLabel + @"\" + softwareSub + @"\";
+            string pubNorm = InstalledAppCatalog.NormalizeToken(anchor.Publisher ?? "");
+            string pubCompact = InstalledAppCatalog.CompactToken(anchor.Publisher ?? "");
 
             try
             {
@@ -252,7 +630,6 @@ namespace CleanPC.Pro
                     foreach (var name in names)
                     {
                         if (ct.IsCancellationRequested) break;
-                        if (ProtectedVendorDirs.Contains(name)) continue;
                         if (name.Equals("Classes", StringComparison.OrdinalIgnoreCase) ||
                             name.Equals("Policies", StringComparison.OrdinalIgnoreCase) ||
                             name.Equals("RegisteredApplications", StringComparison.OrdinalIgnoreCase) ||
@@ -263,10 +640,55 @@ namespace CleanPC.Pro
 
                         string norm = InstalledAppCatalog.NormalizeToken(name);
                         string compact = InstalledAppCatalog.CompactToken(name);
+
+                        // Safe (5): Exact 2-level HKCU/HKLM SOFTWARE\<Publisher>\<Product>
+                        bool pubMatch = !string.IsNullOrEmpty(pubNorm) && pubNorm.Length >= 3 &&
+                            (string.Equals(norm, pubNorm, StringComparison.OrdinalIgnoreCase) ||
+                             (pubCompact.Length >= 4 && string.Equals(compact, pubCompact, StringComparison.OrdinalIgnoreCase)));
+                        if (pubMatch)
+                        {
+                            try
+                            {
+                                using (var pubKey = sw.OpenSubKey(name, false))
+                                {
+                                    if (pubKey != null)
+                                    {
+                                        foreach (var childName in pubKey.GetSubKeyNames())
+                                        {
+                                            if (ct.IsCancellationRequested) break;
+                                            if (ProtectedVendorDirs.Contains(childName)) continue;
+                                            if (remainingTokens.Contains(InstalledAppCatalog.NormalizeToken(childName)) ||
+                                                remainingTokens.Contains(InstalledAppCatalog.CompactToken(childName))) continue;
+                                            string childConf = MatchConfidence(childName, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
+                                            if (childConf == null || !IsAllowedByMode(childConf, mode)) continue;
+                                            string childFull = displayPrefix + name + @"\" + childName;
+                                            if (!seen.Add(childFull)) continue;
+                                            results.Add(new LeftoverItem
+                                            {
+                                                IsChecked = false,
+                                                Kind = "Registry",
+                                                Name = name + @"\" + childName,
+                                                Path = childFull,
+                                                SizeBytes = 0,
+                                                Confidence = childConf,
+                                                LastModified = DateTime.MinValue,
+                                                CanClean = true,
+                                                RiskText = "Review",
+                                                Reason = "Registry publisher\\product key matched '" + anchor.Name + "' (" + childConf + " confidence). Backed up before deletion."
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+
+                        if (ProtectedVendorDirs.Contains(name)) continue;
                         if (remainingTokens.Contains(norm) || remainingTokens.Contains(compact)) continue;
 
                         string conf = MatchConfidence(name, fullNorm, compactName, locLeafNorm, anchor.Tokens, remainingTokens);
-                        if (conf == null) continue;
+                        if (conf == null || !IsAllowedByMode(conf, mode)) continue;
+                        if (mode == LeftoverScanMode.Safe && conf != "High") continue;
 
                         string fullRegPath = displayPrefix + name;
                         if (!seen.Add(fullRegPath)) continue;

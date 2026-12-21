@@ -57,10 +57,13 @@ namespace CleanPC.Pro.Ui
         bool _isBusy;
         public bool IsBusy { get { return _isBusy; } set { Set(ref _isBusy, value); } }
         string _badge = "";
-        public string Badge { get { return _badge; } set { if (Set(ref _badge, value ?? "")) Raise("HasBadge"); } }
+        public string Badge { get { return _badge; } set { if (Set(ref _badge, value ?? "")) { Raise("HasBadge"); Raise("TooltipText"); } } }
         public bool HasBadge { get { return _badge.Length > 0; } }
+        public string TooltipText { get { return Title + (HasBadge ? " (" + Badge + ")" : "") + (string.IsNullOrEmpty(Description) ? "" : "\n" + Description); } }
         bool _isGroupFirst;
         public bool IsGroupFirst { get { return _isGroupFirst; } set { Set(ref _isGroupFirst, value); } }
+        bool _isFirstOverall;
+        public bool IsFirstOverall { get { return _isFirstOverall; } set { Set(ref _isFirstOverall, value); } }
         public void Refresh()
         {
             IsBusy = IsBusyFn != null && IsBusyFn();
@@ -104,6 +107,10 @@ namespace CleanPC.Pro.Ui
                     Raise("ShowDriveBar");
                     Raise("CurrentTitle");
                     if (NavChanged != null) NavChanged(value);
+                    if (value != null && value.Id == "apps" && Apps != null && Apps.Apps.Count == 0 && Apps.IsIdle)
+                        Apps.ScanAllCommand.Execute(null);
+                    else if (value != null && value.Id == "startup" && Startup != null && Startup.Rows.Count == 0 && Startup.IsIdle)
+                        Startup.RefreshCommand.Execute(null);
                 }
             }
         }
@@ -120,7 +127,7 @@ namespace CleanPC.Pro.Ui
             get { return _sidebarCollapsed; }
             set { if (Set(ref _sidebarCollapsed, value)) { Raise("SidebarWidth"); Raise("SidebarLabelVisibility"); Raise("ExpandVisibility"); } }
         }
-        public GridLength SidebarWidth { get { return new GridLength(_sidebarCollapsed ? 56 : 228); } }
+        public GridLength SidebarWidth { get { return new GridLength(_sidebarCollapsed ? 64 : 232); } }
         public Visibility SidebarLabelVisibility { get { return _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible; } }
         public Visibility ExpandVisibility { get { return _sidebarCollapsed ? Visibility.Visible : Visibility.Collapsed; } }
 
@@ -251,6 +258,7 @@ namespace CleanPC.Pro.Ui
                 if (item.CanHide && hidden.Contains(item.Id)) continue;
                 if (q.Length > 0 && !item.Title.ToLowerInvariant().Contains(q) && !item.Description.ToLowerInvariant().Contains(q) && !item.Group.ToLowerInvariant().Contains(q)) continue;
                 item.IsGroupFirst = item.Group != lastGroup;
+                item.IsFirstOverall = (VisibleNavItems.Count == 0);
                 lastGroup = item.Group;
                 VisibleNavItems.Add(item);
             }

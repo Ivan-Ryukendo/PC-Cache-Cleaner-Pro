@@ -2,7 +2,7 @@
 
 A portable Windows 10/11 cache, temp, growth-diagnosis, dev-cache relocation, app/leftover uninstaller, install monitor, and safe registry utility with a modern grouped left-sidebar UI. Built with C# / WPF on .NET Framework 4.8 (already part of Windows, nothing to install, zero runtime NuGet dependencies). Development has **consolidated into Pro** — [PC Cache Cleaner (Standard)](https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner) remains archived at `v1.2.1` on GitHub Releases.
 
-> **v1.5.0 (stable).** Everything destructive defaults to unticked review, uses Recycle Bin where applicable, creates `.reg` backups before touching any registry key, and never touches personal files, browser logins/cookies/history/bookmarks/passwords, or saved games.
+> **v1.5.1 (stable).** Everything destructive defaults to unticked review, uses Recycle Bin where applicable, creates `.reg` backups before touching any registry key, and never touches personal files, browser logins/cookies/history/bookmarks/passwords, or saved games.
 
 ## What it does
 
@@ -14,7 +14,7 @@ A portable Windows 10/11 cache, temp, growth-diagnosis, dev-cache relocation, ap
 | **Space History** | Free space per drive at every run (chart + list) and a configurable drop warning. |
 | **Who Is Using Space** | Read-only running-program disk usage map (install folder + likely AppData / ProgramData folders), biggest first, *Open location*, Cancel button, junctions never followed. |
 | **Startup Manager** | Run keys, startup folders, and non-Microsoft scheduled tasks with publisher / signature. Disable / enable is **reversible** (`StartupApproved` / task disable); nothing is deleted. |
-| **Apps & Leftovers** | Desktop app uninstaller (64/32-bit `HKLM`/`HKCU`, single + batch queue with **one combined leftover review** — never silent auto-delete), Windows **UWP/MSIX** manager (hard-blocks OS/framework/Store packages), **Orphaned Leftovers** (30+ days idle, confidence scoring, Recycle Bin only), **EdgeWebView2-safe browser detector** (protects shared `EdgeCore`/`EdgeWebView`/`EdgeUpdate`; surfaces `Edge\User Data` only as unticked `Review` with bookmark/login warning; surfaces Copilot via official uninstaller), **Hunter Mode** topmost crosshair + drag `.lnk`/`.exe` read-only inspector, and HTML/CSV export. |
+| **Apps & Leftovers** | Desktop app uninstaller (64/32-bit `HKLM`/`HKCU`, auto-loads on open, single + batch queue with **one combined leftover review**, **Forced Uninstall** for broken/portable/already-removed apps, **Safe / Moderate / Advanced** leftover scan depth covering 2-level `<Publisher>\<Product>`, `Local\Programs`, `Program Files`, Start Menu/Desktop `.lnk`, `Run` values, and ghost `Uninstall` keys, optional System Restore point, pre-uninstall running-process closing & locked-leftover retry via `ProcessGuard`/`ProcessCloser`), Windows **UWP/MSIX** manager, **Orphaned Leftovers** (30+ days idle), **EdgeWebView2-safe browser detector**, **Hunter Mode** topmost crosshair + drag `.lnk`/`.exe` inspector (with confirmed *Close Process* & *Forced Uninstall Scan*), and HTML/CSV export. |
 | **Install Monitor** | Pure **user-mode** install tracer (zero kernel drivers). Uses NTFS **USN Change Journal** when elevated or fast directory **Snapshot Fallback** otherwise, plus targeted Registry diffing and a strict OS noise filter. Saves traces to `install-logs\*.json` for reviewed uninstall (Recycle Bin for files, `.reg` backup before registry deletes). |
 | **Registry & Tweaks** | **Safe Registry Hygiene** (strictly **4 deterministic rules only**: Orphaned Uninstallers, Broken Run/Startup via `CommandLineToArgvW` + `SearchPath`, Invalid App Paths, Dead User-App Firewall Rules — never COM/TypeLib/Empty Keys/SharedDLLs/Services/Fonts; backup-first, all start unticked), **18 curated reversible Windows UX Tweaks** (Explorer & Privacy, zero security-weakening hacks), and **Backup & Undo Center** (pure .NET UTF-16 LE `.reg` exporter + one-click `reg.exe import` restore). |
 | **Security Check** | Read-only heuristics (suspicious paths, look-alike system names, unsigned processes, hidden persistence, sustained CPU), SHA-256 and *Check on VirusTotal* (opens hash page — **nothing is uploaded**), network connections, Defender status, browser extension names. |
@@ -28,7 +28,7 @@ A portable Windows 10/11 cache, temp, growth-diagnosis, dev-cache relocation, ap
 
 ## Navigation, icons & updates
 
-- **Collapsible grouped left sidebar** (`228 px` expanded, `56 px` icon rail collapsed via `Ctrl+B`), quick filter (`Ctrl+K`), `F6` landmark cycling, and live module badges/busy indicators.
+- **Collapsible grouped left sidebar** (`232 px` expanded, `64 px` icon rail collapsed via `Ctrl+B` with centered icons, corner badge overlays, and group separators), quick filter (`Ctrl+K`), `F6` landmark cycling, and live module badges/busy indicators.
 - **Accessible SafetyBadge pills & vector icons:** Color + pure WPF `<Geometry>` vector icon + text (`Icons.xaml`, zero icon fonts or emojis). Embedded multi-size **16 / 32 / 48 / 256 px** EXE icons verified on every build.
 - **Persistent in-app updater:** Always reachable from the top-right **Check for updates...** button and in Settings. Strictly user-clicked (zero automatic network calls, zero telemetry), with an opt-in beta checkbox.
 

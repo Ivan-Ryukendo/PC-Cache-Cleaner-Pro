@@ -80,6 +80,21 @@ namespace CleanPC.Pro.Ui
             set { Set(ref _minIdleDays, value); }
         }
 
+        public LeftoverScanMode[] ScanModes { get; private set; } = { LeftoverScanMode.Safe, LeftoverScanMode.Moderate, LeftoverScanMode.Advanced };
+        LeftoverScanMode _selectedScanMode = LeftoverScanMode.Moderate;
+        public LeftoverScanMode SelectedScanMode
+        {
+            get { return _selectedScanMode; }
+            set { Set(ref _selectedScanMode, value); }
+        }
+
+        bool _createRestorePointBeforeUninstall;
+        public bool CreateRestorePointBeforeUninstall
+        {
+            get { return _createRestorePointBeforeUninstall; }
+            set { Set(ref _createRestorePointBeforeUninstall, value); }
+        }
+
         string _edgeStatusText = "Click 'Detect Browsers & WebView2' (or Scan) to check Edge/WebView2 runtime protection and browser leftovers.";
         public string EdgeStatusText { get { return _edgeStatusText; } private set { Set(ref _edgeStatusText, value); } }
 
@@ -104,6 +119,8 @@ namespace CleanPC.Pro.Ui
 
         public RelayCommand UninstallSelectedCommand { get; private set; }
         public RelayCommand BatchUninstallCommand { get; private set; }
+        public RelayCommand ForcedUninstallCommand { get; private set; }
+        public RelayCommand CloseAppProcessesCommand { get; private set; }
         public RelayCommand OpenAppFolderCommand { get; private set; }
 
         public RelayCommand RemoveAppxCommand { get; private set; }
@@ -135,6 +152,8 @@ namespace CleanPC.Pro.Ui
             }, p => IsIdle && (((p as InstalledApp) ?? SelectedApp) != null) && !(((p as InstalledApp) ?? SelectedApp).IsSystemComponent));
 
             BatchUninstallCommand = new RelayCommand(() => { var t = BatchUninstallAsync(); }, () => IsIdle && Apps.Any(a => a.IsSelected && !a.IsSystemComponent));
+            ForcedUninstallCommand = new RelayCommand(() => StartForcedUninstall(SelectedApp != null ? SelectedApp.Name : "", SelectedApp != null ? SelectedApp.InstallLocation : ""), () => IsIdle);
+            CloseAppProcessesCommand = new RelayCommand(() => { var t = CloseSelectedAppProcessesAsync(); }, () => IsIdle && SelectedApp != null && SelectedApp.IsRunning);
             OpenAppFolderCommand = new RelayCommand(p =>
             {
                 var app = p as InstalledApp;
@@ -257,6 +276,20 @@ namespace CleanPC.Pro.Ui
 
             await RunAsync("Uninstalling " + app.Name + "...", async (ct, prog) =>
             {
+                if (CreateRestorePointBeforeUninstall)
+                {
+                    prog.Report("Creating System Restore point before uninstall...");
+                    string rpErr = await Task.Run(() => RestorePoint.Create("CleanPC Pro before uninstalling " + app.Name), ct);
+                    if (rpErr != null) Status = "Restore point skipped: " + rpErr;
+                }
+
+                var running = await Task.Run(() => AppUninstaller.FindAppProcesses(app), ct);
+                if (running.Any(h => h.CanClose))
+                {
+                    if (OfferCloseProcesses(running, "Close running process(es) for " + app.Name + " before uninstalling?"))
+                        await Task.Delay(300, ct);
+                }
+
                 var anchor = AppUninstaller.CaptureAnchor(app);
                 string uninstStatus = "";
                 bool ok = await Task.Run(() => AppUninstaller.RunUninstall(app, out uninstStatus), ct);
@@ -269,19 +302,147 @@ namespace CleanPC.Pro.Ui
                 if (!ok)
                 {
                     Status = app.Name + ": " + uninstStatus;
-                    Dialogs.Info("Uninstall Result", app.Name + "\n\n" + uninstStatus);
-                    return;
+                    if (!Dialogs.Confirm("Uninstaller Did Not Complete", app.Name + "\n\nThe built-in uninstaller returned: " + uninstStatus + "\n\nScan for leftovers anyway (Forced Scan, " + SelectedScanMode + " mode)? Nothing will be deleted without your review.", "Scan for Leftovers", "Close"))
+                        return;
                 }
 
-                prog.Report("Scanning for leftover files and registry keys...");
-                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(new[] { anchor }, remaining, ct), ct);
+                prog.Report("Scanning for leftover files and registry keys (" + SelectedScanMode + " mode)...");
+                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(new[] { anchor }, remaining, SelectedScanMode, ct), ct);
                 Summary = app.Name + ": " + uninstStatus + " Found " + found.Count + " leftover item(s) to review.";
                 Status = Summary;
 
                 if (found.Count > 0)
-                    ShowReviewLeftoversDialog(found, "Post-Uninstall Leftovers — " + app.Name);
+                    ShowReviewLeftoversDialog(found, "Post-Uninstall Leftovers — " + app.Name + " (" + SelectedScanMode + ")");
                 else
-                    Dialogs.Info("Uninstall Complete", app.Name + " was uninstalled and no leftover folders or registry keys were detected.");
+                    Dialogs.Info("Uninstall Complete", app.Name + " was processed and no leftover folders, shortcuts, or registry keys were detected.");
+            });
+        }
+
+        async Task CloseSelectedAppProcessesAsync()
+        {
+            var app = SelectedApp;
+            if (app == null) return;
+            var holders = await Task.Run(() => AppUninstaller.FindAppProcesses(app));
+            if (holders.Count == 0)
+            {
+                Dialogs.Info("No Matching Processes", "No running process matched '" + app.Name + "'. Refreshing list.");
+                app.IsRunning = false;
+                return;
+            }
+            OfferCloseProcesses(holders, "Close running processes for '" + app.Name + "'?");
+            await ScanAllAsync();
+        }
+
+        bool OfferCloseProcesses(IList<LockHolder> holders, string intro)
+        {
+            var closable = holders.Where(h => string.IsNullOrEmpty(h.ProtectedReason)).ToList();
+            if (closable.Count == 0)
+            {
+                var blocked = string.Join("\n", holders.Select(h => "  • " + h.Name + " (PID " + h.Pid + ") — protected: " + h.ProtectedReason));
+                Dialogs.Info("Protected Processes", intro + "\n\nOnly protected process(es) matched and cannot be closed:\n" + blocked);
+                return false;
+            }
+            string list = string.Join("\n", closable.Select(h => "  • " + h.Name + " (PID " + h.Pid + ")"));
+            if (!Dialogs.Confirm("Close Running Programs", intro + "\n\n" + list + "\n\nPrograms are asked politely to close first (5 s wait). Unsaved work may be lost.", "Close Programs", "Skip"))
+                return false;
+            foreach (var h in closable)
+            {
+                var res = ProcessCloser.Graceful(h, 5000);
+                if (res.Outcome == CloseOutcome.StillRunning || res.Outcome == CloseOutcome.NoWindow)
+                {
+                    if (Dialogs.Confirm("Force End Process?", h.Name + " (PID " + h.Pid + ")\n\n" + res.Message + "\n\nForce-end it now? Unsaved data will be lost.", "Force End", "Skip"))
+                        ProcessCloser.Force(h, 5000);
+                }
+            }
+            return true;
+        }
+
+        public void StartForcedUninstall(string prefillName, string prefillFolder)
+        {
+            var w = new Window
+            {
+                Title = "Forced Uninstall — Leftover Scan",
+                Width = 540,
+                SizeToContent = SizeToContent.Height,
+                MinWidth = 420,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false,
+                ResizeMode = ResizeMode.NoResize
+            };
+            if (Application.Current != null && Application.Current.MainWindow != null && Application.Current.MainWindow.IsVisible)
+                w.Owner = Application.Current.MainWindow;
+            UiIcon.Apply(w);
+            w.SetResourceReference(Control.BackgroundProperty, "BgBrush");
+            w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+
+            var root = new StackPanel { Margin = new Thickness(16) };
+            root.Children.Add(Dialogs.Text("Scan leftovers for a broken, portable, or already-uninstalled app. Scan depth: " + SelectedScanMode + ". Nothing is deleted automatically — every hit opens in the review dialog (Recycle Bin + .reg backup)."));
+
+            root.Children.Add(new TextBlock { Text = "Program name:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 3) });
+            var nameBox = new TextBox { Text = prefillName ?? "", Margin = new Thickness(0, 0, 0, 10) };
+            root.Children.Add(nameBox);
+
+            root.Children.Add(new TextBlock { Text = "Install folder (optional):", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 3) });
+            var dirRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var dirBox = new TextBox { Text = prefillFolder ?? "", Margin = new Thickness(0, 0, 8, 0) };
+            var browseBtn = new Button { Content = "Browse...", Margin = new Thickness(0) };
+            browseBtn.Click += (s, e) => { string p = Dialogs.PickFolder("Pick the app's install folder"); if (!string.IsNullOrEmpty(p)) dirBox.Text = p; };
+            Grid.SetColumn(browseBtn, 1);
+            dirRow.Children.Add(dirBox);
+            dirRow.Children.Add(browseBtn);
+            root.Children.Add(dirRow);
+
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            bool ok = false;
+            var scanBtn = new Button { Content = "Scan Leftovers", IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            scanBtn.SetResourceReference(FrameworkElement.StyleProperty, "Primary");
+            scanBtn.Click += (s, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(nameBox.Text) && string.IsNullOrWhiteSpace(dirBox.Text))
+                {
+                    Dialogs.Info("Forced Uninstall", "Enter a program name or pick an install folder.");
+                    return;
+                }
+                ok = true;
+                w.DialogResult = true;
+            };
+            var cancelBtn = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0) };
+            btns.Children.Add(scanBtn);
+            btns.Children.Add(cancelBtn);
+            root.Children.Add(btns);
+            w.Content = root;
+            w.Loaded += (s, e) => nameBox.Focus();
+            w.ShowDialog();
+
+            if (!ok) return;
+            string n = nameBox.Text.Trim();
+            string d = dirBox.Text.Trim();
+            var t = RunForcedUninstallScanAsync(n, d);
+        }
+
+        async Task RunForcedUninstallScanAsync(string appName, string folderPath)
+        {
+            await RunAsync("Forced scan for '" + (string.IsNullOrEmpty(appName) ? folderPath : appName) + "'...", async (ct, prog) =>
+            {
+                if (!string.IsNullOrEmpty(folderPath))
+                {
+                    var procs = await Task.Run(() => AppUninstaller.FindProcessesInFolder(folderPath), ct);
+                    if (procs.Any(h => h.CanClose))
+                        OfferCloseProcesses(procs, "Programs are running from '" + folderPath + "'. Close them before scanning/removing leftovers?");
+                }
+
+                var remaining = Apps.Count > 0 ? Apps.ToList() : await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                var anchor = AppUninstaller.BuildForcedAnchor(appName, folderPath);
+                prog.Report("Scanning leftovers (" + SelectedScanMode + " mode)...");
+                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(new[] { anchor }, remaining, SelectedScanMode, ct), ct);
+                Summary = "Forced scan for '" + anchor.Name + "' (" + SelectedScanMode + "): found " + found.Count + " leftover item(s).";
+                Status = Summary;
+                if (found.Count > 0)
+                    ShowReviewLeftoversDialog(found, "Forced Uninstall Leftovers — " + anchor.Name + " (" + SelectedScanMode + ")");
+                else
+                    Dialogs.Info("Forced Scan Complete", "No leftover folders, shortcuts, or registry keys matched '" + anchor.Name + "'.");
             });
         }
 
@@ -301,6 +462,13 @@ namespace CleanPC.Pro.Ui
 
             await RunAsync("Starting batch uninstall...", async (ct, prog) =>
             {
+                if (CreateRestorePointBeforeUninstall)
+                {
+                    prog.Report("Creating System Restore point before batch uninstall...");
+                    string rpErr = await Task.Run(() => RestorePoint.Create("CleanPC Pro before batch uninstall (" + queue.Count + " apps)"), ct);
+                    if (rpErr != null) Status = "Restore point skipped: " + rpErr;
+                }
+
                 var anchors = queue.Select(AppUninstaller.CaptureAnchor).ToList();
                 var reportLines = new List<string>();
 
@@ -308,6 +476,9 @@ namespace CleanPC.Pro.Ui
                 {
                     if (ct.IsCancellationRequested) break;
                     var app = queue[i];
+                    var running = await Task.Run(() => AppUninstaller.FindAppProcesses(app), ct);
+                    if (running.Any(h => h.CanClose))
+                        OfferCloseProcesses(running, "Close running process(es) for " + app.Name + " before uninstalling?");
                     prog.Report("Uninstalling (" + (i + 1) + "/" + queue.Count + "): " + app.Name + "...");
                     string st = "";
                     bool ok = await Task.Run(() => AppUninstaller.RunUninstall(app, out st), ct);
@@ -320,8 +491,8 @@ namespace CleanPC.Pro.Ui
                 foreach (var r in remaining) Apps.Add(r);
                 NotifyCounts();
 
-                prog.Report("Scanning combined post-uninstall leftovers...");
-                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(anchors, remaining, ct), ct);
+                prog.Report("Scanning combined post-uninstall leftovers (" + SelectedScanMode + " mode)...");
+                var found = await Task.Run(() => OrphanLeftoverScanner.ScanAfterUninstall(anchors, remaining, SelectedScanMode, ct), ct);
                 Summary = "Batch finished (" + queue.Count + " app(s)). Found " + found.Count + " combined leftover item(s) to review.";
                 Status = Summary;
 
@@ -469,8 +640,8 @@ namespace CleanPC.Pro.Ui
             var checkedItems = Leftovers.Where(l => l.IsChecked && l.CanClean && !string.Equals(l.RiskText, "Protected", StringComparison.OrdinalIgnoreCase)).ToList();
             if (checkedItems.Count == 0) return;
 
-            int fsCount = checkedItems.Count(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
-            int regCount = checkedItems.Count(i => string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
+            int fsCount = checkedItems.Count(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase) && !string.Equals(i.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase));
+            int regCount = checkedItems.Count(i => string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase) || string.Equals(i.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase));
             bool hasBrowserData = checkedItems.Any(i => string.Equals(i.Kind, "BrowserData", StringComparison.OrdinalIgnoreCase));
 
             var msg = "Clean " + checkedItems.Count + " checked leftover item(s)?\n\n";
@@ -493,7 +664,7 @@ namespace CleanPC.Pro.Ui
                 {
                     bool failed = errList.Any(e =>
                         e.StartsWith(item.Path + ":", StringComparison.OrdinalIgnoreCase) ||
-                        e.StartsWith("Registry backup failed", StringComparison.OrdinalIgnoreCase) && string.Equals(item.Kind, "Registry", StringComparison.OrdinalIgnoreCase));
+                        e.StartsWith("Registry backup failed", StringComparison.OrdinalIgnoreCase) && (string.Equals(item.Kind, "Registry", StringComparison.OrdinalIgnoreCase) || string.Equals(item.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase)));
                     if (!failed)
                         Leftovers.Remove(item);
                 }
@@ -557,6 +728,12 @@ namespace CleanPC.Pro.Ui
                 name =>
                 {
                     Main.Navigate("startup");
+                },
+                (name, folder) =>
+                {
+                    Main.Navigate("apps");
+                    SelectedSubTabIndex = 0;
+                    StartForcedUninstall(name, folder);
                 });
             _hunter.Closed += (s, e) => _hunter = null;
             _hunter.Show();
@@ -653,9 +830,12 @@ namespace CleanPC.Pro.Ui
             var leftBtns = new StackPanel { Orientation = Orientation.Horizontal };
             var selectHighBtn = new Button { Content = "Tick High Confidence", Margin = new Thickness(0, 0, 8, 0) };
             selectHighBtn.Click += (s, e) => { foreach (var i in items) if (i.CanClean && i.Confidence == "High") i.IsChecked = true; };
+            var selectModBtn = new Button { Content = "Tick High + Moderate", Margin = new Thickness(0, 0, 8, 0) };
+            selectModBtn.Click += (s, e) => { foreach (var i in items) if (i.CanClean && (i.Confidence == "High" || i.Confidence == "Medium")) i.IsChecked = true; };
             var clearBtn = new Button { Content = "Clear All" };
             clearBtn.Click += (s, e) => { foreach (var i in items) i.IsChecked = false; };
             leftBtns.Children.Add(selectHighBtn);
+            leftBtns.Children.Add(selectModBtn);
             leftBtns.Children.Add(clearBtn);
             DockPanel.SetDock(leftBtns, Dock.Left);
             btnBar.Children.Add(leftBtns);
@@ -685,8 +865,39 @@ namespace CleanPC.Pro.Ui
             List<string> errors;
             AppUninstaller.CleanLeftovers(chosen, out recycled, out deletedReg, out regBackup, out errors);
 
+            // Locked-leftover recovery: detect holding processes on failed filesystem items and offer close + retry
+            var failedFsItems = chosen
+                .Where(i => !string.Equals(i.Kind, "Registry", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(i.Kind, "RegistryValue", StringComparison.OrdinalIgnoreCase) &&
+                            errors != null && errors.Any(e => e.StartsWith(i.Path + ":", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            if (failedFsItems.Count > 0)
+            {
+                var holders = AppUninstaller.FindProcessesHoldingPaths(failedFsItems.Select(i => i.Path));
+                if (holders.Any(h => string.IsNullOrEmpty(h.ProtectedReason)))
+                {
+                    if (OfferCloseProcesses(holders, "Some leftover files/folders are locked by running program(s). Close them and retry recycling?"))
+                    {
+                        var remainingErrs = new List<string>();
+                        foreach (var fi in failedFsItems)
+                        {
+                            string retryErr;
+                            if (LeftoverGuard.RecycleSafe(fi.Path, out retryErr))
+                            {
+                                recycled++;
+                                errors.RemoveAll(e => e.StartsWith(fi.Path + ":", StringComparison.OrdinalIgnoreCase));
+                            }
+                            else
+                            {
+                                remainingErrs.Add(fi.Path + ": " + retryErr);
+                            }
+                        }
+                    }
+                }
+            }
+
             string res = "Recycled " + recycled + " folder/file item(s)" +
-                (deletedReg > 0 ? ", deleted " + deletedReg + " registry key(s) (backup ID: " + (regBackup != null ? regBackup.Id : "saved") + ")" : "") +
+                (deletedReg > 0 ? ", deleted " + deletedReg + " registry item(s) (backup ID: " + (regBackup != null ? regBackup.Id : "saved") + ")" : "") +
                 ".";
             if (errors != null && errors.Count > 0)
                 res += "\n\nSkipped/blocked (" + errors.Count + "):\n" + string.Join("\n", errors.Take(10));

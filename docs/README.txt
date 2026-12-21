@@ -1,4 +1,4 @@
-PC Cache Cleaner Pro 1.5.0
+PC Cache Cleaner Pro 1.5.1
 ===========================
 
 One file: CleanPC-Pro.exe. Nothing to install (uses .NET Framework 4.8, built into Windows 10/11).
@@ -9,7 +9,9 @@ archived on GitHub Releases at https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner
 
 SIDEBAR MODULES
   Clean & Monitor:   Cleanup (+ Locked files), Space Growth, Space History, Who Is Using Space
-  Apps & Startup:    Startup Manager, Apps & Leftovers (+ UWP/MSIX, Browsers, Hunter Mode),
+  Apps & Startup:    Startup Manager (auto-loads), Apps & Leftovers (auto-loads; Forced Uninstall,
+                     Safe/Moderate/Advanced leftover depth, pre-uninstall process closing & restore
+                     points, locked-leftover retry, UWP/MSIX, Browsers, Hunter Mode),
                      Install Monitor (user-mode USN / Snapshot tracer, zero kernel drivers)
   System & Safety:   Registry & Tweaks (4 safe rules, 18 UX tweaks, .reg Backup & Undo Center),
                      Security Check, Report & Maintenance (+ Windows Tools Hub), Other Profiles
@@ -30,8 +32,8 @@ KEY SAFETY GUARANTEES
     client exists. Edge\User Data appears only as unticked Review with a bookmark/login warning.
   - Install Monitor runs purely in user mode (no kernel drivers): NTFS USN Change Journal when
     elevated, fast folder snapshot diff otherwise, plus strict OS noise filtering.
-  - Hunter Mode is strictly read-only (Open Folder, Properties, Show in Uninstaller/Startup,
-    VirusTotal hash link - nothing uploaded or deleted).
+  - Hunter Mode inspects running windows / dropped .exe/.lnk (Open Folder, Properties, Show in
+    Uninstaller/Startup, VirusTotal hash link, confirmed Close Process, and Forced Uninstall Scan).
   - Locked files "Close this program" asks politely first (5 s wait); forced end needs a second
     confirmation; never offered for system/critical processes or this app.
 

@@ -21,6 +21,7 @@ namespace CleanPC.Pro.Ui
     {
         readonly Action<string> _showInUninstaller;
         readonly Action<string> _showInStartup;
+        readonly Action<string, string> _forcedUninstall;
         bool _hunting;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -61,10 +62,11 @@ namespace CleanPC.Pro.Ui
         const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         const uint SEE_MASK_INVOKEIDLIST = 0x0000000C;
 
-        public HunterWindow(Action<string> showInUninstaller = null, Action<string> showInStartup = null)
+        public HunterWindow(Action<string> showInUninstaller = null, Action<string> showInStartup = null, Action<string, string> forcedUninstall = null)
         {
             _showInUninstaller = showInUninstaller;
             _showInStartup = showInStartup;
+            _forcedUninstall = forcedUninstall;
             InitializeComponent();
             UiIcon.Apply(this);
         }
@@ -334,7 +336,7 @@ namespace CleanPC.Pro.Ui
 
             var note = new TextBlock
             {
-                Text = "Read-only inspector: Hunter Mode never deletes program binaries directly. Use Uninstaller or Startup Manager for safe changes.",
+                Text = "Read-only inspector by default. Closing a process requires explicit confirmation (and a second confirmation for force-end). Forced Uninstall opens a leftover scan without deleting anything automatically.",
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 12)
@@ -353,8 +355,43 @@ namespace CleanPC.Pro.Ui
             var uninstBtn = new Button { Content = "Show in Uninstaller", IsEnabled = _showInUninstaller != null, Margin = new Thickness(0, 0, 6, 6) };
             uninstBtn.Click += (s, e) => { w.Close(); if (_showInUninstaller != null) _showInUninstaller(searchTerm); };
 
+            var forcedBtn = new Button { Content = "Forced Uninstall Scan...", IsEnabled = _forcedUninstall != null && !string.IsNullOrEmpty(path), Margin = new Thickness(0, 0, 6, 6), ToolTip = "Open Forced Uninstall pre-filled with this program's name and folder" };
+            forcedBtn.Click += (s, e) =>
+            {
+                string folder = "";
+                try { folder = Path.GetDirectoryName(path) ?? ""; } catch { }
+                w.Close();
+                if (_forcedUninstall != null) _forcedUninstall(name, folder);
+            };
+
             var startupBtn = new Button { Content = "Show in Startup", IsEnabled = _showInStartup != null, Margin = new Thickness(0, 0, 6, 6) };
             startupBtn.Click += (s, e) => { w.Close(); if (_showInStartup != null) _showInStartup(searchTerm); };
+
+            string protReason = pid > 0 ? ProcessGuard.ProtectedReason(pid, name, path, 0, null) : "not a running process";
+            var closeProcBtn = new Button
+            {
+                Content = "Close Process...",
+                IsEnabled = pid > 0 && protReason == null,
+                Margin = new Thickness(0, 0, 6, 6),
+                ToolTip = protReason == null ? "Ask this program politely to close (confirmed; forced end needs a second confirmation)" : ("Protected: " + protReason)
+            };
+            closeProcBtn.Click += (s, e) =>
+            {
+                if (!Dialogs.Confirm("Close Process", "Ask '" + name + "' (PID " + pid + ") to close?\n\nUnsaved work inside that program may be lost.", "Close Process", "Cancel"))
+                    return;
+                long ft = 0;
+                try { using (var p = Process.GetProcessById(pid)) ft = p.StartTime.ToFileTime(); } catch { }
+                var h = new LockHolder { Pid = pid, StartFileTime = ft, Name = name, ExePath = path };
+                var res = ProcessCloser.Graceful(h, 5000);
+                if (res.Outcome == CloseOutcome.StillRunning || res.Outcome == CloseOutcome.NoWindow)
+                {
+                    if (Dialogs.Confirm("Force End Process?", res.Message + "\n\nForce-end '" + name + "' (PID " + pid + ") now? Unsaved data will be lost.", "Force End", "Cancel"))
+                        res = ProcessCloser.Force(h, 5000);
+                }
+                Dialogs.Info("Close Process Result", name + " (PID " + pid + ")\n\n" + res.Message);
+                if (res.Outcome == CloseOutcome.Closed || res.Outcome == CloseOutcome.Gone)
+                    closeProcBtn.IsEnabled = false;
+            };
 
             var vtBtn = new Button { Content = "Check on VirusTotal", IsEnabled = false, Margin = new Thickness(0, 0, 6, 6), ToolTip = "Opens the VirusTotal report URL using the SHA-256 hash only (does not upload the file)." };
             vtBtn.Click += (s, e) => { if (!string.IsNullOrEmpty(computedHash)) Dialogs.OpenUrl("https://www.virustotal.com/gui/file/" + computedHash); };
@@ -365,7 +402,9 @@ namespace CleanPC.Pro.Ui
             btnRow.Children.Add(openBtn);
             btnRow.Children.Add(propBtn);
             btnRow.Children.Add(uninstBtn);
+            btnRow.Children.Add(forcedBtn);
             btnRow.Children.Add(startupBtn);
+            btnRow.Children.Add(closeProcBtn);
             btnRow.Children.Add(vtBtn);
             btnRow.Children.Add(closeBtn);
             root.Children.Add(btnRow);
