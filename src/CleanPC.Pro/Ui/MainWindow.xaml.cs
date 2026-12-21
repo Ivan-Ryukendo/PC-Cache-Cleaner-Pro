@@ -37,6 +37,7 @@ namespace CleanPC.Pro.Ui
         {
             switch (item.Id)
             {
+                case "overview":  return new OverviewView();
                 case "cleanup":   return new CleanupView();
                 case "growth":    return new GrowthView();
                 case "space":     return new SpaceHistoryView();

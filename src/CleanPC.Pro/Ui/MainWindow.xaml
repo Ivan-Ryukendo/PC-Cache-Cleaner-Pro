@@ -94,6 +94,7 @@
                                 <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="bd" Property="BorderThickness" Value="1"/>
                             </Trigger>
+                            <DataTrigger Binding="{Binding IconKey}" Value="IconHome"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconHome}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconHome}"/></DataTrigger>
                             <DataTrigger Binding="{Binding IconKey}" Value="IconClean"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconClean}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconClean}"/></DataTrigger>
                             <DataTrigger Binding="{Binding IconKey}" Value="IconGrowth"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconGrowth}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconGrowth}"/></DataTrigger>
                             <DataTrigger Binding="{Binding IconKey}" Value="IconHistory"><Setter TargetName="ico" Property="Data" Value="{DynamicResource IconHistory}"/><Setter TargetName="icoCollapsed" Property="Data" Value="{DynamicResource IconHistory}"/></DataTrigger>

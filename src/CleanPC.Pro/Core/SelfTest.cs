@@ -50,6 +50,9 @@ namespace CleanPC.Pro
             Section("DiskAnalyzer MFT/fallback, wildcards & CSV (Phase 5)", () => DiskAnalyzerTests(dir));
             Section("DriverStore pnputil parser & active lock (Phase 5)", () => DriverStoreTests());
             Section("SystemStorage parsers & EmptyDirs scanner (Phase 5)", () => SystemStorageAndEmptyTests(dir));
+            Section("OldDownloadsScanner age & installed-app hint (Phase 6)", () => OldDownloadsTests(dir));
+            Section("PackageUpdater winget/scoop parsers & safety (Phase 6)", () => PackageUpdaterTests());
+            Section("HealthAlertScheduler alert evaluation (Phase 6)", () => HealthAlertTests());
             Section("Storage owners: programs -> install + likely data folders", () => Owners(dir));
             Section("Duplicate finder", () => Duplicates(dir));
             Section("Large file scan", () => LargeFiles(dir));

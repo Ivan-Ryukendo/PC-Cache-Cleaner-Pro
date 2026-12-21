@@ -7,7 +7,7 @@ namespace CleanPC.Pro
 {
     public class CliArgs
     {
-        public bool Auto, DryRun, Safe, AllDrives, Help, SelfTest, Gui = true, AutoScan;
+        public bool Auto, DryRun, Safe, AllDrives, Help, SelfTest, Gui = true, AutoScan, HealthAlert;
         public List<string> Drives = new List<string>();
         public string Preset = "Safe", SelfTestDir, Tab, DemoLockDir;
 
@@ -25,6 +25,7 @@ namespace CleanPC.Pro
                     case "--all-drives": a.AllDrives = true; break;
                     case "--help": case "-h": case "/?": a.Help = true; break;
                     case "--selftest": a.SelfTest = true; if (i + 1 < args.Length && !args[i + 1].StartsWith("--")) a.SelfTestDir = args[++i]; break;
+                    case "--health-alert": a.HealthAlert = true; break;
                     case "--preset": if (i + 1 < args.Length) a.Preset = args[++i]; break;
                     case "--autoscan": a.AutoScan = true; break;
                     case "--demo-locks": if (i + 1 < args.Length) a.DemoLockDir = args[++i]; break;   // hidden test hook: cleans ONLY that throwaway folder through the normal post-clean flow
@@ -34,7 +35,7 @@ namespace CleanPC.Pro
                         break;
                 }
             }
-            a.Gui = !(a.Auto || a.DryRun || a.Help || a.SelfTest);
+            a.Gui = !(a.Auto || a.DryRun || a.Help || a.SelfTest || a.HealthAlert);
             return a;
         }
     }
@@ -49,6 +50,7 @@ namespace CleanPC.Pro
             "  --auto   [--safe] [--drives C,D | --all-drives]   delete the pre-ticked SAFE items, no UI\r\n" +
             "  --preset Safe|Developer|Deep         which items --auto/--dryrun select (RISKY items are never selected)\r\n" +
             "  --selftest [folder]                  run the built-in tests in a throwaway folder\r\n" +
+            "  --health-alert                       run daily space/SMART check (notify only on warning)\r\n" +
             "Default drive: the system drive. Log: CleanPC-Pro-log.txt next to the exe.";
 
         public static int Run(CliArgs a)
@@ -56,6 +58,7 @@ namespace CleanPC.Pro
             Native.AttachConsole(-1);
             if (a.Help) { Console.WriteLine(HelpText); return 0; }
             if (a.SelfTest) return SelfTest.Run(a.SelfTestDir);
+            if (a.HealthAlert) return HealthAlertScheduler.RunAlertCheckHeadless();
 
             Log.Write("=== Run start (headless v" + AppInfo.InformationalVersion + ") === admin=" + AppInfo.IsAdmin + " dryrun=" + a.DryRun + " preset=" + a.Preset);
             var settings = Settings.Current;

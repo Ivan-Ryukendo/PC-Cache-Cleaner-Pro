@@ -74,6 +74,7 @@ namespace CleanPC.Pro.Ui
     public class MainViewModel : ObservableObject
     {
         public ObservableCollection<DriveEntry> Drives { get; private set; }
+        public OverviewViewModel Overview { get; private set; }
         public CleanupViewModel Cleanup { get; private set; }
         public GrowthViewModel Growth { get; private set; }
         public LargeFilesViewModel Large { get; private set; }
@@ -202,8 +203,9 @@ namespace CleanPC.Pro.Ui
             Settings = new SettingsViewModel(this);
             Locks = new LockedViewModel(this);
             Owners = new OwnersViewModel(this);
+            Overview = new OverviewViewModel(this);
 
-            _tabs.AddRange(new TabViewModel[] { Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, DiskHealth, DiskAnalyzer, SystemStorage, Security, Report, Profiles, Settings, Locks, Owners });
+            _tabs.AddRange(new TabViewModel[] { Overview, Cleanup, Growth, Large, Dups, Dev, Relocator, Startup, Apps, Monitor, Registry, Space, DiskHealth, DiskAnalyzer, SystemStorage, Security, Report, Profiles, Settings, Locks, Owners });
             InitNavigation();
 
             _sidebarCollapsed = CleanPC.Pro.Settings.Current.SidebarCollapsed;
@@ -229,6 +231,7 @@ namespace CleanPC.Pro.Ui
         {
             AllNavItems = new List<NavItem>
             {
+                new NavItem { Id = "overview",  LegacyIndex = 19, Group = "Clean & Monitor",   Title = "Storage Overview",     Description = "Health score, drive bars, SSD temps & quick safe clean", IconKey = "IconHome",       ShowDriveBar = false, CanHide = true,  ViewModel = Overview,  IsBusyFn = () => Overview.IsBusy },
                 new NavItem { Id = "cleanup",   LegacyIndex = 0,  Group = "Clean & Monitor",   Title = "Cleanup",              Description = "Regenerable caches, updaters, dev bloat & locked files", IconKey = "IconClean",      ShowDriveBar = true,  CanHide = false, ViewModel = Cleanup,   IsBusyFn = () => Cleanup.IsBusy || Locks.IsBusy, BadgeFn = () => Locks.LockedCount > 0 ? Locks.LockedCount + "!" : (Cleanup.Targets.Count > 0 ? Cleanup.Targets.Count.ToString() : "") },
                 new NavItem { Id = "growth",    LegacyIndex = 11, Group = "Clean & Monitor",   Title = "Space Growth",         Description = "What filled up your drive (24h/7d/30d & snapshot diffs)", IconKey = "IconGrowth",     ShowDriveBar = true,  CanHide = true,  ViewModel = Growth,    IsBusyFn = () => Growth.IsBusy },
                 new NavItem { Id = "space",     LegacyIndex = 5,  Group = "Clean & Monitor",   Title = "Space History",        Description = "Free space chart across runs",                           IconKey = "IconHistory",    ShowDriveBar = false, CanHide = true,  ViewModel = Space,     IsBusyFn = () => Space.IsBusy },
@@ -254,7 +257,8 @@ namespace CleanPC.Pro.Ui
             };
             Settings.RegisterModules(AllNavItems.Select(n => Tuple.Create(n.Id, n.Title, n.Description, n.CanHide)));
             RebuildVisibleNav();
-            SelectedNav = VisibleNavItems.FirstOrDefault();
+            string startId = CleanPC.Pro.Settings.Current.StartOnOverview ? "overview" : "cleanup";
+            SelectedNav = VisibleNavItems.FirstOrDefault(n => n.Id == startId) ?? VisibleNavItems.FirstOrDefault();
         }
 
         public void RebuildVisibleNav()

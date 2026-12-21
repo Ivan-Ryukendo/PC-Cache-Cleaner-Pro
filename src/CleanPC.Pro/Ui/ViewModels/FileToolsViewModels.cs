@@ -19,12 +19,85 @@ namespace CleanPC.Pro.Ui
         int _topN; public int TopN { get { return _topN; } set { if (Set(ref _topN, Math.Max(1, Math.Min(5000, value)))) { var s = CleanPC.Pro.Settings.Current; s.LargeTopN = _topN; s.Save(); } } }
         string _sum = ""; public string Summary { get { return _sum; } private set { Set(ref _sum, value); } }
 
+        // Old Downloads & Installers sub-tab
+        ObservableCollection<OldDownloadItem> _oldDownloads = new ObservableCollection<OldDownloadItem>();
+        public ObservableCollection<OldDownloadItem> OldDownloads { get { return _oldDownloads; } private set { Set(ref _oldDownloads, value); } }
+        public int[] OldAgeChoices { get; private set; } = { 30, 60, 90, 180 };
+        int _oldMinAgeDays = 30;
+        public int OldMinAgeDays { get { return _oldMinAgeDays; } set { Set(ref _oldMinAgeDays, value); } }
+        readonly List<string> _oldExtraDirs = new List<string>();
+        string _oldDirsText = "Scanning: Downloads folder (add extra folders if needed).";
+        public string OldDirsText { get { return _oldDirsText; } private set { Set(ref _oldDirsText, value); } }
+        string _oldSummary = "Find old installers & archives (.exe, .msi, .iso, .zip, .7z, etc.) — Recycle Bin only, never auto-ticked.";
+        public string OldSummary { get { return _oldSummary; } private set { Set(ref _oldSummary, value); } }
+        public RelayCommand ScanOldDownloadsCommand { get; private set; }
+        public RelayCommand AddOldFolderCommand { get; private set; }
+        public RelayCommand ClearOldFoldersCommand { get; private set; }
+        public RelayCommand RecycleOldDownloadsCommand { get; private set; }
+        public RelayCommand OpenOldDownloadCommand { get; private set; }
+
         public LargeFilesViewModel(MainViewModel main) : base(main)
         {
             _topN = CleanPC.Pro.Settings.Current.LargeTopN;
             ScanCommand = new RelayCommand(() => { var t = ScanAsync(); }, () => IsIdle);
             RecycleCommand = new RelayCommand(() => { var t = RecycleAsync(); }, () => IsIdle && Rows.Any(r => r.IsChecked));
             OpenCommand = new RelayCommand(p => { var r = p as FileRow; if (r != null) Dialogs.Reveal(r.Path); });
+
+            ScanOldDownloadsCommand = new RelayCommand(() => { var t = ScanOldDownloadsAsync(); }, () => IsIdle);
+            AddOldFolderCommand = new RelayCommand(() =>
+            {
+                string f = Dialogs.PickFolder("Add a folder to scan for old installers/archives");
+                if (string.IsNullOrWhiteSpace(f)) return;
+                if (!_oldExtraDirs.Any(x => string.Equals(x, f, StringComparison.OrdinalIgnoreCase))) _oldExtraDirs.Add(f);
+                OldDirsText = "Scanning: Downloads + " + string.Join("; ", _oldExtraDirs);
+            }, () => IsIdle);
+            ClearOldFoldersCommand = new RelayCommand(() => { _oldExtraDirs.Clear(); OldDirsText = "Scanning: Downloads folder (add extra folders if needed)."; }, () => IsIdle);
+            RecycleOldDownloadsCommand = new RelayCommand(() => { var t = RecycleOldDownloadsAsync(); }, () => IsIdle && OldDownloads.Any(o => o.IsChecked));
+            OpenOldDownloadCommand = new RelayCommand(p => { var o = p as OldDownloadItem; if (o != null) Dialogs.Reveal(o.FullPath); });
+        }
+
+        Task ScanOldDownloadsAsync()
+        {
+            int age = OldMinAgeDays;
+            var extra = _oldExtraDirs.ToList();
+            return RunAsync("Scanning Downloads for installers & archives older than " + age + " days...", async (ct, prog) =>
+            {
+                var catalog = Main.Apps != null && Main.Apps.Apps.Count > 0 ? Main.Apps.Apps.ToList() : await Task.Run(() => InstalledAppCatalog.ScanDesktopApps(ct), ct);
+                var list = await Task.Run(() => OldDownloadsScanner.ScanDefaultAndCustom(extra, age, catalog, ct), ct);
+                OldDownloads = new ObservableCollection<OldDownloadItem>(list);
+                foreach (var o in OldDownloads) o.PropertyChanged += (s, e) => { if (e.PropertyName == "IsChecked") UpdateOldSummary(); };
+                UpdateOldSummary();
+                Status = "Found " + list.Count + " old installer/archive file(s) (" + age + "+ days old).";
+            });
+        }
+
+        void UpdateOldSummary()
+        {
+            var t = OldDownloads.Where(o => o.IsChecked).ToList();
+            OldSummary = OldDownloads.Count + " item(s), " + Fmt.Size(OldDownloads.Sum(o => o.SizeBytes)) + " total.   Ticked: " + t.Count + " (" + Fmt.Size(t.Sum(o => o.SizeBytes)) + ")";
+        }
+
+        Task RecycleOldDownloadsAsync()
+        {
+            var sel = OldDownloads.Where(o => o.IsChecked).ToList();
+            if (sel.Count == 0) return Task.FromResult(0);
+            if (!Dialogs.Confirm("Send Old Downloads to Recycle Bin",
+                sel.Count + " file(s) (" + Fmt.Size(sel.Sum(o => o.SizeBytes)) + ") will be sent to the Recycle Bin (restorable).",
+                "Send to Recycle Bin", "Cancel")) return Task.FromResult(0);
+            return RunAsync("Recycling selected installers/archives...", async (ct, prog) =>
+            {
+                int recycled = 0; long freed = 0; List<string> errors = null;
+                await Task.Run(() => OldDownloadsScanner.RecycleSelected(sel, out recycled, out freed, out errors), ct);
+                var errList = errors ?? new List<string>();
+                foreach (var o in sel)
+                {
+                    if (!errList.Any(e => e.StartsWith(o.FullPath + ":", StringComparison.OrdinalIgnoreCase)))
+                        OldDownloads.Remove(o);
+                }
+                UpdateOldSummary(); Main.RefreshDrives();
+                Status = "Sent " + recycled + " old download(s) (" + Fmt.Size(freed) + ") to the Recycle Bin.";
+                if (errList.Count > 0) Dialogs.Info("Recycle Result", Status + "\n\nSkipped:\n" + string.Join("\n", errList.Take(10)));
+            });
         }
 
         Task ScanAsync()

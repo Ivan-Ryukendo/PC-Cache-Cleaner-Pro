@@ -1,0 +1,557 @@
+<UserControl x:Class="CleanPC.Pro.Ui.Views.OverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{DynamicResource TextBrush}"
+             Loaded="UserControl_Loaded">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="B2V"/>
+
+        <!-- Hero Health Score badge tint based on RiskText -->
+        <Style x:Key="ScoreBadgeBox" TargetType="Border">
+            <Setter Property="Width" Value="96"/>
+            <Setter Property="Height" Value="96"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Background" Value="{DynamicResource ProtectedBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ProtectedBrush}"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RiskText}" Value="Safe">
+                    <Setter Property="Background" Value="{DynamicResource SafeBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="Optional">
+                    <Setter Property="Background" Value="{DynamicResource OptionalBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource OptionalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="RISKY">
+                    <Setter Property="Background" Value="{DynamicResource RiskyBgBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource RiskyBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ScoreNumberText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="34"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource ProtectedBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RiskText}" Value="Safe">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="Optional">
+                    <Setter Property="Foreground" Value="{DynamicResource OptionalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="RISKY">
+                    <Setter Property="Foreground" Value="{DynamicResource RiskyBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Proportional colored ProgressBar driven by card RiskText -->
+        <Style x:Key="StatusProgressBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ProtectedBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RiskText}" Value="Safe">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="Optional">
+                    <Setter Property="Foreground" Value="{DynamicResource OptionalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="RISKY">
+                    <Setter Property="Foreground" Value="{DynamicResource RiskyBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TempChipText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="Safe">
+                    <Setter Property="Foreground" Value="{DynamicResource SafeBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="Optional">
+                    <Setter Property="Foreground" Value="{DynamicResource OptionalBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding TemperatureRiskText}" Value="RISKY">
+                    <Setter Property="Foreground" Value="{DynamicResource RiskyBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Mini KPI card inside the dashboard -->
+        <Style x:Key="KpiCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,0,10,8"/>
+            <Setter Property="MinWidth" Value="176"/>
+        </Style>
+
+        <!-- Clickable Quick Action card button -->
+        <Style x:Key="ActionCardButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="Width" Value="248"/>
+            <Setter Property="MinHeight" Value="74"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="bd" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small icon-only / inline link button -->
+        <Style x:Key="CompactGhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,6,16">
+
+            <!-- Page Header -->
+            <DockPanel Margin="0,0,0,12">
+                <Path DockPanel.Dock="Left" Data="{DynamicResource IconHome}" Fill="{DynamicResource AccentBrush}"
+                      Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <StackPanel>
+                    <TextBlock Text="Storage Overview" FontSize="17" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                    <TextBlock Text="Live storage health, drive capacity, physical disk status, and quick actions across your PC."
+                               Style="{StaticResource Dim}" FontSize="12"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Hero Health Score Card -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Score Tile -->
+                    <Border Grid.Column="0" Style="{StaticResource ScoreBadgeBox}" VerticalAlignment="Center" Margin="0,0,18,0">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding HealthScore}" Style="{StaticResource ScoreNumberText}"/>
+                            <TextBlock Text="of 100" FontSize="11" Foreground="{DynamicResource TextDimBrush}"
+                                       HorizontalAlignment="Center" TextWrapping="NoWrap" Margin="0,-2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Summary & KPI Strip -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <WrapPanel VerticalAlignment="Center" Margin="0,0,0,6">
+                            <Border Style="{StaticResource SafetyBadgePill}" Margin="0,0,10,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                    <TextBlock Text="{Binding HealthScoreLabel}" FontSize="12" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Storage Health Score" FontSize="14" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Margin="0,0,0,4" TextWrapping="NoWrap"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="{Binding StatusSummary}" Style="{StaticResource Dim}" FontSize="12.5"
+                                   Margin="0,0,0,12" MaxWidth="760" HorizontalAlignment="Left"/>
+
+                        <WrapPanel>
+                            <!-- KPI: Reclaimable Safe -->
+                            <Border Style="{StaticResource KpiCard}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                        <Path Data="{DynamicResource IconClean}" Fill="{DynamicResource AccentBrush}"
+                                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Reclaimable (Safe)" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding ReclaimableSafeSizeText}" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="{Binding ReclaimableSafeDetailText}" FontSize="11" Foreground="{DynamicResource TextDimBrush}"
+                                               Style="{StaticResource Trim}" MaxWidth="200"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPI: Freed All-Time -->
+                            <Border Style="{StaticResource KpiCard}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                        <Path Data="{DynamicResource IconSafe}" Fill="{DynamicResource SafeBrush}"
+                                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Freed All-Time" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding TotalFreedAllTimeText}" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="{Binding TotalFreedDetailText}" FontSize="11" Foreground="{DynamicResource TextDimBrush}"
+                                               Style="{StaticResource Trim}" MaxWidth="200"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPI: Drives Summary -->
+                            <Border Style="{StaticResource KpiCard}" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                        <Path Data="{DynamicResource IconDisk}" Fill="{DynamicResource ProtectedBrush}"
+                                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Fixed Drives" FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DriveCountText}" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="{Binding TotalFreeSummaryText}" FontSize="11" Foreground="{DynamicResource TextDimBrush}"
+                                               Style="{StaticResource Trim}" MaxWidth="220"/>
+                                </StackPanel>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Primary Actions -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" MinWidth="164">
+                        <Button Style="{StaticResource Primary}" Command="{Binding QuickSafeCleanCommand}"
+                                ToolTip="{Binding QuickSafeCleanTooltip}" MinHeight="36" Margin="0,0,0,8"
+                                HorizontalContentAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{DynamicResource IconClean}" Fill="{DynamicResource AccentFgBrush}"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Quick Safe Clean" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RefreshCommand}" MinHeight="32" Margin="0"
+                                ToolTip="Refresh drives, cleanup totals, history, and trigger Disk Health scan if empty.">
+                            <TextBlock Text="Refresh" TextWrapping="NoWrap"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Alert Banner (Low Space / Sudden Space Drop) -->
+            <Border Style="{StaticResource WarnBanner}" Margin="0,0,0,12"
+                    BorderBrush="{DynamicResource OptionalBrush}" BorderThickness="1" CornerRadius="6"
+                    Visibility="{Binding HasAlertBanner, Converter={StaticResource B2V}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="See What Grew" Style="{StaticResource CompactGhostButton}"
+                            Command="{Binding OpenGrowthCommand}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{DynamicResource IconRisky}" Fill="{DynamicResource OptionalBrush}"
+                              Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding AlertBannerText}" Foreground="{DynamicResource WarnFgBrush}"
+                                   FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Section: Drive Capacity -->
+            <DockPanel Margin="0,2,0,8">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding TotalFreeSummaryText}"
+                           Style="{StaticResource Dim}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="{DynamicResource IconTreemap}" Fill="{DynamicResource AccentBrush}"
+                          Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Drive Capacity" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                </StackPanel>
+            </DockPanel>
+
+            <ItemsControl ItemsSource="{Binding DriveCards}" Margin="0,0,0,10">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="268" Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1"
+                                CornerRadius="6" Padding="14,12" Margin="0,0,10,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource SafetyBadgePill}" Margin="8,0,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                            <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                               Style="{StaticResource Trim}" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,5">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding UsedPercentText}"
+                                               FontSize="12" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="{Binding FreeOfTotalText}" FontSize="12"
+                                               Foreground="{DynamicResource TextDimBrush}" Style="{StaticResource Trim}"/>
+                                </DockPanel>
+
+                                <ProgressBar Style="{StaticResource StatusProgressBar}" Value="{Binding UsedPercent}" Margin="0,0,0,6"/>
+
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding UsedDetailText}"
+                                               FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="System drive" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource ProtectedBrush}" TextWrapping="NoWrap"
+                                               Visibility="{Binding IsSystemDrive, Converter={StaticResource B2V}}"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="16,12" Margin="0,0,0,14">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasDriveCards}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="No fixed local drives were detected." Style="{StaticResource Dim}" FontSize="12"/>
+            </Border>
+
+            <!-- Section: Physical Disk Health & Temperature -->
+            <DockPanel Margin="0,2,0,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Scan Drives" Style="{StaticResource CompactGhostButton}"
+                            Command="{Binding ScanDiskHealthCommand}" Margin="0,0,6,0"/>
+                    <Button Content="Open Disk Health" Style="{StaticResource CompactGhostButton}"
+                            Command="{Binding OpenDiskHealthCommand}" Margin="0"/>
+                </StackPanel>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{DynamicResource IconDisk}" Fill="{DynamicResource AccentBrush}"
+                              Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Physical Disk Health &amp; Temperature" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DiskHealthSectionSummary}" Style="{StaticResource Dim}" FontSize="11.5" Margin="22,1,0,0"/>
+                </StackPanel>
+            </DockPanel>
+
+            <ProgressBar Height="5" IsIndeterminate="True" Margin="0,0,0,8"
+                         Visibility="{Binding IsDiskHealthBusy, Converter={StaticResource B2V}}"/>
+
+            <ItemsControl ItemsSource="{Binding DiskHealthCards}" Margin="0,0,0,10">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="286" Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1"
+                                CornerRadius="6" Padding="14,12" Margin="0,0,10,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource SafetyBadgePill}" Margin="8,0,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource SafetyBadgeIcon}"/>
+                                            <TextBlock Text="{Binding HealthPercentText}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding Model}" FontSize="13" FontWeight="SemiBold"
+                                               Style="{StaticResource Trim}" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MediaBusText}"
+                                               FontSize="11" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                    <TextBlock Text="{Binding DriveLetters}" FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                </DockPanel>
+
+                                <ProgressBar Style="{StaticResource StatusProgressBar}" Value="{Binding HealthBarValue}" Height="6" Margin="0,0,0,10"/>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Temp" FontSize="10.5" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                        <TextBlock Text="{Binding TemperatureText}" Style="{StaticResource TempChipText}" FontSize="12.5"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Power-On" FontSize="10.5" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                        <TextBlock Text="{Binding PowerOnHoursText}" FontSize="12" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Host Writes" FontSize="10.5" Foreground="{DynamicResource TextDimBrush}" TextWrapping="NoWrap"/>
+                                        <TextBlock Text="{Binding TotalHostWritesText}" FontSize="12" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Empty prompt when Disk Health hasn't been scanned yet -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="16,14" Margin="0,0,0,14">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasDiskHealthCards}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Scan Disk Health" Style="{StaticResource Primary}"
+                            Command="{Binding ScanDiskHealthCommand}" MinHeight="30" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{DynamicResource IconInfo}" Fill="{DynamicResource ProtectedBrush}"
+                              Width="16" Height="16" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <StackPanel>
+                            <TextBlock Text="Physical drive health hasn't been scanned yet." FontWeight="SemiBold" FontSize="12.5"/>
+                            <TextBlock Text="Run a read-only SMART / NVMe check to add SSD/HDD health percentage and temperature to your overview score."
+                                       Style="{StaticResource Dim}" FontSize="11.5"/>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Section: Quick Actions -->
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
+                <Path Data="{DynamicResource IconProtected}" Fill="{DynamicResource AccentBrush}"
+                      Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBlock Text="Quick Actions" FontSize="14.5" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+            </StackPanel>
+
+            <WrapPanel>
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenAnalyzerCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource ProtectedBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconTreemap}" Fill="{DynamicResource AccentBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Disk Analyzer" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="NTFS MFT scan, treemap &amp; file search" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenGrowthCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource OptionalBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconGrowth}" Fill="{DynamicResource OptionalBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Space Growth" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="See what grew in 24h, 7d &amp; 30d" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenDiskHealthCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource SafeBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconDisk}" Fill="{DynamicResource SafeBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Disk Health" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="SMART telemetry &amp; speed benchmark" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenSystemStorageCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource ProtectedBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconSysStorage}" Fill="{DynamicResource ProtectedBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="System Storage" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="Hibernation, shadows, CompactOS &amp; TRIM" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenAppsCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource SafeBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconApps}" Fill="{DynamicResource SafeBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Apps &amp; Portables" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="Uninstall apps, leftovers &amp; portable tools" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
+                <Button Style="{StaticResource ActionCardButton}" Command="{Binding OpenRelocatorCommand}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="6"
+                                Background="{DynamicResource OptionalBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource IconRelocate}" Fill="{DynamicResource OptionalBrush}"
+                                  Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Cache Relocator" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                            <TextBlock Text="Move dev caches safely off C:" FontSize="11.5" Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+            </WrapPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

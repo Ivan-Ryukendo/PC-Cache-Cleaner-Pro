@@ -36,6 +36,9 @@ namespace CleanPC.Pro
         public bool SidebarCollapsed = false;
         public List<string> HiddenModules = new List<string>();
         public List<string> PortableSearchDirs = new List<string>();
+        public int HealthAlertMinPct = 70;
+        public int HealthAlertMaxTempC = 60;
+        public bool StartOnOverview = false;
 
         static readonly object Gate = new object();
         static Settings _cur;
@@ -54,6 +57,8 @@ namespace CleanPC.Pro
                         if (_cur.CustomChecked == null) _cur.CustomChecked = new List<string>();
                         if (_cur.HiddenModules == null) _cur.HiddenModules = new List<string>();
                         if (_cur.PortableSearchDirs == null) _cur.PortableSearchDirs = new List<string>();
+                        if (_cur.HealthAlertMinPct < 10 || _cur.HealthAlertMinPct > 99) _cur.HealthAlertMinPct = 70;
+                        if (_cur.HealthAlertMaxTempC < 35 || _cur.HealthAlertMaxTempC > 95) _cur.HealthAlertMaxTempC = 60;
                         if (_cur.AutosaveMinAgeDays < 1) _cur.AutosaveMinAgeDays = 14;
                         if (_cur.SnapshotRetention < 2) _cur.SnapshotRetention = 14;
                         if (_cur.LowSpaceWarnGB < 0.5) _cur.LowSpaceWarnGB = 5;

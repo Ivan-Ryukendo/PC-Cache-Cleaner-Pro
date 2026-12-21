@@ -2,12 +2,13 @@
 
 A portable Windows 10/11 cache, temp, growth-diagnosis, dev-cache relocation, app/leftover uninstaller, install monitor, and safe registry utility with a modern grouped left-sidebar UI. Built with C# / WPF on .NET Framework 4.8 (already part of Windows, nothing to install, zero runtime NuGet dependencies). Development has **consolidated into Pro** — [PC Cache Cleaner (Standard)](https://github.com/Ivan-Ryukendo/PC-Cache-Cleaner) remains archived at `v1.2.1` on GitHub Releases.
 
-> **v1.7.0 (stable).** Everything destructive defaults to unticked review, uses Recycle Bin where applicable, creates `.reg` backups before touching any registry key, and never touches personal files, browser logins/cookies/history/bookmarks/passwords, or saved games.
+> **v1.8.0 (stable).** Everything destructive defaults to unticked review, uses Recycle Bin where applicable, creates `.reg` backups before touching any registry key, and never touches personal files, browser logins/cookies/history/bookmarks/passwords, or saved games.
 
 ## What it does
 
 | Sidebar Module | What you get |
 |---|---|
+| **Storage Overview** | 1-click home dashboard showing a **Storage Health Score (0–100)**, drive capacity cards with colored usage bars, SSD/HDD health & temperature summary, reclaimable Safe junk total, recent growth warnings, **Quick Safe Clean** button, and jump cards to every major tool. (Optional launch page in Settings.) |
 | **Cleanup** | Auto-detected GPU / browser / app / dev / AI-agent / Electron updater / VS Code `.obsolete` / Scoop / Windows caches with **hardlink-aware sizing**, color + icon + text **SafetyBadge pills**, plain-English hover explanation cards, *Select safe*, presets, double-click for paths, and future-proof generic bloat detectors. Risky/review items start unticked. |
 | **Cleanup > Locked files** | Files skipped because a program holds them are grouped **per program** via Windows Restart Manager — **including `UnauthorizedAccessException` / memory-mapped DLLs and hardlink notes** (`uv\cache`). Optional, per-program *Close this program* (polite close first, forced end requires a second confirmation; never offered for system/critical processes or this app) and *Retry skipped items*. |
 | **Space Growth** | Live **24h / 7d / 30d** recent-write scan plus automatic daily folder snapshots (`snapshots.json` diffing) to show what is refilling a drive, linked from the low-space and space-drop banners (*See what grew →*). |
@@ -23,11 +24,11 @@ A portable Windows 10/11 cache, temp, growth-diagnosis, dev-cache relocation, ap
 | **Security Check** | Read-only heuristics (suspicious paths, look-alike system names, unsigned processes, hidden persistence, sustained CPU), SHA-256 and *Check on VirusTotal* (opens hash page — **nothing is uploaded**), network connections, Defender status, browser extension names. |
 | **Report & Maintenance** | Big virtual disks (WSL/Docker/Application Guard/WSA), shadow copies, fnm Node versions, orphaned profile folders, and protected AI stores — shown with exact commands as text, never run automatically. Includes DISM component cleanup, Storage Sense, Disk Cleanup, and the **Windows Tools Hub** (`rstrui`, Resource Monitor, Task Manager, Services, Disk Management, Event Viewer, System Information). |
 | **Other Profiles** | Opt-in, DANGER ZONE: other Windows accounts' profiles; requires typing the profile name; deleted via `Win32_UserProfile`. |
-| **Large Files** | Biggest files per selected drive; *Open location*; ticked files go to the **Recycle Bin only**. |
+| **Large Files** | Biggest files per selected drive **plus Old Downloads & Installers** sub-tab (`.exe`/`.msi`/`.iso`/`.zip`/`.7z`, etc. older than 30/60/90/180 days with installed-app hints); ticked files go to the **Recycle Bin only**. |
 | **Duplicates** | Hardlink-aware duplicate finder (size -> partial hash -> full SHA-256). Never auto-selected, keeps at least one copy per group, Recycle Bin only. |
 | **Dev Projects** | Stale `node_modules`, Rust `target`, `.venv`, `__pycache__`, `.gradle`, `build` folders untouched for N days. Regenerable only, unticked by default. |
 | **Cache Relocator** | Safely move heavy dev caches & toolchains off `C:` onto another fixed drive (`pnpm`, `npm`, `bun`, `uv`, `pip`, `go`, `cargo`/`rustup`, `fnm`, `gradle`, `nuget`, `huggingface`). Guarded by `RelocateGuard`, one-click **Revert**, verified byte/file copy, never auto-deletes the old copy on `C:`. |
-| **Settings & History** | Theme (Light/Dark/System), font scaling (100/115/130%), row density, **show/hide sidebar modules**, low-space warning threshold, daily snapshots, hardlink-aware sizing, **Portable mode** (`portable.flag`), Export/Import settings, Exclusions, History, Schedule, and opt-in beta update checking. |
+| **Settings & History** | Theme (Light/Dark/System), font scaling (100/115/130%), row density, **Start on Storage Overview**, **show/hide sidebar modules**, low-space warning threshold, daily snapshots, hardlink-aware sizing, **opt-in Daily Health & Space Alerts** (`--health-alert` via Task Scheduler, zero background daemon), **Portable mode** (`portable.flag`), Export/Import settings, Exclusions, History, Schedule, and opt-in beta update checking. |
 
 ## Navigation, icons & updates
 

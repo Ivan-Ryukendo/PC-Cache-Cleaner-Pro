@@ -9,51 +9,116 @@
             <Setter Property="Margin" Value="0"/>
         </Style>
     </UserControl.Resources>
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <WrapPanel Margin="0,0,0,8">
-            <TextBlock Text="Show the biggest" VerticalAlignment="Center" Margin="0,0,6,4"/>
-            <TextBox Text="{Binding TopN, UpdateSourceTrigger=LostFocus}" Width="64" Margin="0,0,6,4" VerticalContentAlignment="Center" AutomationProperties.Name="Number of files"/>
-            <TextBlock Text="files per selected drive" VerticalAlignment="Center" Margin="0,0,12,4"/>
-            <Button Content="Find large files" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
-            <TextBlock Text="{Binding Summary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
-        </WrapPanel>
-        <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Large files">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to send this file to the Recycle Bin"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="File" Width="2*" MinWidth="160" SortMemberPath="Name">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Modified" Width="Auto" MinWidth="90" SortMemberPath="Modified">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding ModifiedText}" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Folder" Width="3*" MinWidth="160" SortMemberPath="Dir">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Dir}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Result" Width="*" MinWidth="80" SortMemberPath="Status">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Status}" Foreground="{DynamicResource RiskyBrush}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Width="Auto" CanUserSort="False" Header="">
-                    <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Open location" Margin="0" MinHeight="26" Padding="8,2" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-            </DataGrid.Columns>
-        </DataGrid>
-        <Grid Grid.Row="2" Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="Ticked files are sent to the Recycle Bin only (restorable) - never deleted permanently. Nothing is ticked for you." Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <Button Grid.Column="1" Content="Send ticked to Recycle Bin" Style="{StaticResource Primary}" Command="{Binding RecycleCommand}" Margin="0"/>
-        </Grid>
-    </Grid>
+    <TabControl>
+        <TabItem Header="Large Files">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <WrapPanel Margin="0,4,0,8">
+                    <TextBlock Text="Show the biggest" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                    <TextBox Text="{Binding TopN, UpdateSourceTrigger=LostFocus}" Width="64" Margin="0,0,6,4" VerticalContentAlignment="Center" AutomationProperties.Name="Number of files"/>
+                    <TextBlock Text="files per selected drive" VerticalAlignment="Center" Margin="0,0,12,4"/>
+                    <Button Content="Find large files" Style="{StaticResource Primary}" Command="{Binding ScanCommand}" Margin="0,0,12,4"/>
+                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,0,4"/>
+                </WrapPanel>
+                <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" RowStyle="{StaticResource ExplainedRowStyle}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Large files">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tick to send this file to the Recycle Bin"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="File" Width="2*" MinWidth="160" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="Size">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Modified" Width="Auto" MinWidth="90" SortMemberPath="Modified">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding ModifiedText}" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Folder" Width="3*" MinWidth="160" SortMemberPath="Dir">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Dir}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Result" Width="*" MinWidth="80" SortMemberPath="Status">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Status}" Foreground="{DynamicResource RiskyBrush}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="Auto" CanUserSort="False" Header="">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Open location" Margin="0" MinHeight="26" Padding="8,2" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Grid Grid.Row="2" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Ticked files are sent to the Recycle Bin only (restorable) - never deleted permanently. Nothing is ticked for you." Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Button Grid.Column="1" Content="Send ticked to Recycle Bin" Style="{StaticResource Primary}" Command="{Binding RecycleCommand}" Margin="0"/>
+                </Grid>
+            </Grid>
+        </TabItem>
+        <TabItem Header="Old Downloads &amp; Installers">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <WrapPanel Grid.Row="0" Margin="0,4,0,6">
+                    <Button Content="Scan Old Installers" Style="{StaticResource Primary}" Command="{Binding ScanOldDownloadsCommand}" Margin="0,0,8,4"/>
+                    <TextBlock Text="Older than (days):" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                    <ComboBox Width="72" MinHeight="26" Margin="0,0,10,4" VerticalContentAlignment="Center"
+                              ItemsSource="{Binding OldAgeChoices}" SelectedItem="{Binding OldMinAgeDays, Mode=TwoWay}"
+                              Background="{DynamicResource SurfaceAltBrush}" Foreground="{DynamicResource TextBrush}"
+                              BorderBrush="{DynamicResource BorderBrushX}"/>
+                    <Button Content="Add Folder..." Command="{Binding AddOldFolderCommand}" Margin="0,0,6,4"/>
+                    <Button Content="Clear Extra Folders" Command="{Binding ClearOldFoldersCommand}" Margin="0,0,0,4"/>
+                </WrapPanel>
+                <TextBlock Grid.Row="1" Text="{Binding OldDirsText}" Style="{StaticResource Dim}" FontSize="11.5" Margin="0,0,0,6"/>
+                <DataGrid Grid.Row="2" ItemsSource="{Binding OldDownloads}" RowStyle="{StaticResource ExplainedRowStyle}" ui:GridBehaviors.ToggleOnSpace="True" AutomationProperties.Name="Old downloads and installers">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="46" CanUserResize="False" CanUserSort="False" Header="Bin">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox Style="{StaticResource CellCheck}" IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="File" Width="2*" MinWidth="180" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="92" SortMemberPath="RiskText">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <Border Style="{StaticResource SafetyBadgePill}">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource SafetyBadgeIcon}"/><TextBlock Text="{Binding RiskText}" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap"/></StackPanel>
+                                </Border>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Size" Width="Auto" MinWidth="80" SortMemberPath="SizeBytes">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Age (d)" Width="Auto" MinWidth="62" SortMemberPath="AgeDays">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding AgeDays}" Style="{StaticResource Num}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Hint" Width="1.5*" MinWidth="160" SortMemberPath="InstalledHint">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding InstalledHint}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Folder" Width="2*" MinWidth="140" SortMemberPath="Folder">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Folder}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="Auto" CanUserSort="False" Header="">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="Open" Margin="0" MinHeight="26" Padding="8,2" Command="{Binding DataContext.OpenOldDownloadCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Grid Grid.Row="3" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding OldSummary}" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Button Grid.Column="1" Content="Send ticked to Recycle Bin" Style="{StaticResource Primary}" Command="{Binding RecycleOldDownloadsCommand}" Margin="0"/>
+                </Grid>
+            </Grid>
+        </TabItem>
+    </TabControl>
 </UserControl>

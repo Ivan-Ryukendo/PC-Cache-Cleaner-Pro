@@ -567,6 +567,77 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <!-- 5. App Updates (winget / scoop) -->
+            <TabItem Header="{Binding UpdatesTabHeader}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,4,0,6" VerticalAlignment="Center">
+                        <Button Content="Check Updates" Style="{StaticResource Primary}" Command="{Binding CheckAppUpdatesCommand}" MinHeight="28" Margin="0,0,8,4"/>
+                        <Button Content="Update Selected" Command="{Binding UpdateSelectedPackagesCommand}" MinHeight="28" Margin="0,0,8,4"/>
+                        <Button Content="Clean Old Updaters →" Command="{Binding GoToCleanupUpdatersCommand}" MinHeight="28" Margin="0,0,0,4"
+                                ToolTip="Jump to Cleanup to remove leftover installer EXEs and Scoop old versions"/>
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="1" Text="{Binding UpdatesSummary}" Style="{StaticResource Dim}" FontSize="12" Margin="0,0,0,6"/>
+
+                    <Grid Grid.Row="2">
+                        <DataGrid ItemsSource="{Binding AppUpdates}"
+                                  RowStyle="{StaticResource ExplainedRowStyle}"
+                                  IsReadOnly="True"
+                                  AutomationProperties.Name="Available winget and scoop app updates">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Use" Width="48" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      HorizontalAlignment="Center" Margin="0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Source" Width="Auto" MinWidth="74" SortMemberPath="Source">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Source}" FontWeight="SemiBold" TextWrapping="NoWrap"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="App" Width="2*" MinWidth="180" SortMemberPath="Name">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="ID" Width="1.5*" MinWidth="140" SortMemberPath="Id">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Id}" FontFamily="Consolas" FontSize="11.5" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Current" Width="Auto" MinWidth="90" SortMemberPath="CurrentVersion">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding CurrentVersion}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Available" Width="Auto" MinWidth="90" SortMemberPath="AvailableVersion">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding AvailableVersion}" FontWeight="SemiBold" Foreground="{DynamicResource SafeBrush}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Safety" Width="Auto" MinWidth="104" SortMemberPath="RiskText" CellTemplate="{StaticResource SafetyCellTemplate}"/>
+                                <DataGridTemplateColumn Header="Status" Width="Auto" MinWidth="88" SortMemberPath="StatusText">
+                                    <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding StatusText}" Style="{StaticResource Trim}"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasAppUpdates}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="Click 'Check Updates' to query outdated apps via Windows winget and Scoop (optional — never checks automatically)."
+                                       Style="{StaticResource Dim}" TextAlignment="Center" MaxWidth="460"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

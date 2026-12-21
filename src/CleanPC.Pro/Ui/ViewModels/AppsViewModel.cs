@@ -21,6 +21,14 @@ namespace CleanPC.Pro.Ui
         public ObservableCollection<AppxPackageItem> AppxPackages { get; private set; } = new ObservableCollection<AppxPackageItem>();
         public ObservableCollection<LeftoverItem> Leftovers { get; private set; } = new ObservableCollection<LeftoverItem>();
         public ObservableCollection<PortableAppItem> PortableApps { get; private set; } = new ObservableCollection<PortableAppItem>();
+        public ObservableCollection<UpdatablePackage> AppUpdates { get; private set; } = new ObservableCollection<UpdatablePackage>();
+        string _updatesSummary = "Checks outdated apps via Windows winget and Scoop (optional, strictly user-clicked).";
+        public string UpdatesSummary { get { return _updatesSummary; } private set { Set(ref _updatesSummary, value); } }
+        public string UpdatesTabHeader { get { return "App Updates (" + AppUpdates.Count + ")"; } }
+        public bool HasAppUpdates { get { return AppUpdates.Count > 0; } }
+        public RelayCommand CheckAppUpdatesCommand { get; private set; }
+        public RelayCommand UpdateSelectedPackagesCommand { get; private set; }
+        public RelayCommand GoToCleanupUpdatersCommand { get; private set; }
 
         ICollectionView _appsView;
         public ICollectionView FilteredApps { get { return _appsView; } }
@@ -249,6 +257,51 @@ namespace CleanPC.Pro.Ui
             {
                 var item = p as PortableAppItem;
                 if (item != null) Dialogs.Reveal(!string.IsNullOrEmpty(item.MainExePath) ? item.MainExePath : item.FolderPath);
+            });
+
+            CheckAppUpdatesCommand = new RelayCommand(() => { var t = CheckAppUpdatesAsync(); }, () => IsIdle);
+            UpdateSelectedPackagesCommand = new RelayCommand(() => { var t = UpdateSelectedPackagesAsync(); }, () => IsIdle && AppUpdates.Any(u => u.IsChecked));
+            GoToCleanupUpdatersCommand = new RelayCommand(() => { Main.Navigate("cleanup"); });
+        }
+
+        Task CheckAppUpdatesAsync()
+        {
+            return RunAsync("Checking outdated apps via winget / scoop...", async (ct, prog) =>
+            {
+                string summary = "";
+                var list = await Task.Run(() => PackageUpdater.CheckUpdates(ct, out summary), ct);
+                AppUpdates.Clear();
+                foreach (var p in list)
+                {
+                    p.PropertyChanged += (s, e) => { if (e.PropertyName == "IsChecked") CommandManager.InvalidateRequerySuggested(); };
+                    AppUpdates.Add(p);
+                }
+                UpdatesSummary = summary;
+                Status = summary;
+                Raise("UpdatesTabHeader");
+                Raise("HasAppUpdates");
+                CommandManager.InvalidateRequerySuggested();
+            });
+        }
+
+        Task UpdateSelectedPackagesAsync()
+        {
+            var sel = AppUpdates.Where(u => u.IsChecked).ToList();
+            if (sel.Count == 0) return Task.FromResult(0);
+            if (!Dialogs.Confirm("Update Selected Apps",
+                "Run winget / scoop updates for " + sel.Count + " selected app(s)?\n\n" +
+                string.Join("\n", sel.Take(12).Select(p => "  • " + p.Name + " (" + p.CurrentVersion + " → " + p.AvailableVersion + ")")),
+                "Update Selected", "Cancel")) return Task.FromResult(0);
+            return RunAsync("Updating selected apps...", async (ct, prog) =>
+            {
+                int updated = 0;
+                List<string> logLines = null;
+                await Task.Run(() => PackageUpdater.UpdateSelected(sel, prog, ct, out updated, out logLines), ct);
+                UpdatesSummary = "Updated " + updated + " of " + sel.Count + " selected package(s). Tip: clean leftover updater EXEs in Cleanup afterward.";
+                Status = UpdatesSummary;
+                if (logLines != null && logLines.Count > 0)
+                    Dialogs.Info("App Updates Complete", UpdatesSummary + "\n\n" + string.Join("\n", logLines.Take(15)));
+                await CheckAppUpdatesAsync();
             });
         }
 

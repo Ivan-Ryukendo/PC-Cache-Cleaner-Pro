@@ -87,7 +87,8 @@
                         <RadioButton Style="{StaticResource Chip}" Content="Comfortable" IsChecked="{Binding IsDensityComfortable, Mode=TwoWay}" GroupName="density" Margin="0,0,6,4"/>
                         <RadioButton Style="{StaticResource Chip}" Content="Compact" IsChecked="{Binding IsDensityCompact, Mode=TwoWay}" GroupName="density" Margin="0,0,6,4"/>
                     </WrapPanel>
-                    <CheckBox Content="Collapse sidebar to icons only" IsChecked="{Binding SidebarCollapsed}" Margin="0,0,0,0"/>
+                    <CheckBox Content="Collapse sidebar to icons only" IsChecked="{Binding SidebarCollapsed}" Margin="0,0,0,6"/>
+                    <CheckBox Content="Open on Storage Overview dashboard at launch" IsChecked="{Binding StartOnOverview}" Margin="0,0,0,0"/>
                 </StackPanel>
             </Border>
 
@@ -123,6 +124,20 @@
                     <WrapPanel Margin="0,0,0,10">
                         <Button Content="Create weekly safe clean" Command="{Binding ScheduleCreateCommand}" Margin="0,0,8,4"/>
                         <Button Content="Remove scheduled task" Command="{Binding ScheduleRemoveCommand}" Margin="0,0,8,4"/>
+                    </WrapPanel>
+
+                    <TextBlock Text="Daily health &amp; space alerts (opt-in, zero background daemon)" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding HealthAlertText}" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBlock Text="Warn if SSD health below" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <TextBox Text="{Binding HealthAlertMinPct, UpdateSourceTrigger=LostFocus}" Width="48" Margin="0,0,6,4" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="%   or temp at/above" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <TextBox Text="{Binding HealthAlertMaxTempC, UpdateSourceTrigger=LostFocus}" Width="48" Margin="0,0,6,4" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="°C" VerticalAlignment="Center" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="Enable daily health alert" Command="{Binding HealthAlertCreateCommand}" Margin="0,0,8,4"/>
+                        <Button Content="Remove daily alert" Command="{Binding HealthAlertRemoveCommand}" Margin="0,0,8,4"/>
                     </WrapPanel>
 
                     <TextBlock Text="Export, portability &amp; files" FontWeight="SemiBold" Margin="0,0,0,4"/>

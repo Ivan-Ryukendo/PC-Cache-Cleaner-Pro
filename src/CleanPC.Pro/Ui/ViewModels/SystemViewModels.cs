@@ -238,6 +238,8 @@ namespace CleanPC.Pro.Ui
         public RelayCommand RemoveExclusionCommand { get; private set; }
         public RelayCommand ScheduleCreateCommand { get; private set; }
         public RelayCommand ScheduleRemoveCommand { get; private set; }
+        public RelayCommand HealthAlertCreateCommand { get; private set; }
+        public RelayCommand HealthAlertRemoveCommand { get; private set; }
         public RelayCommand ExportCommand { get; private set; }
         public RelayCommand SetThemeCommand { get; private set; }
         public RelayCommand TogglePortableCommand { get; private set; }
@@ -245,6 +247,11 @@ namespace CleanPC.Pro.Ui
         public RelayCommand ImportSettingsCommand { get; private set; }
         string _sched = "Checking..."; public string ScheduleText { get { return _sched; } private set { Set(ref _sched, value); } }
         bool _hasSched; public bool HasSchedule { get { return _hasSched; } private set { Set(ref _hasSched, value); } }
+        string _haText = "Checking..."; public string HealthAlertText { get { return _haText; } private set { Set(ref _haText, value); } }
+        bool _hasHa; public bool HasHealthAlert { get { return _hasHa; } private set { Set(ref _hasHa, value); } }
+        public int HealthAlertMinPct { get { return CleanPC.Pro.Settings.Current.HealthAlertMinPct; } set { var s = CleanPC.Pro.Settings.Current; s.HealthAlertMinPct = Math.Max(10, Math.Min(99, value)); s.Save(); Raise(); } }
+        public int HealthAlertMaxTempC { get { return CleanPC.Pro.Settings.Current.HealthAlertMaxTempC; } set { var s = CleanPC.Pro.Settings.Current; s.HealthAlertMaxTempC = Math.Max(35, Math.Min(95, value)); s.Save(); Raise(); } }
+        public bool StartOnOverview { get { return CleanPC.Pro.Settings.Current.StartOnOverview; } set { var s = CleanPC.Pro.Settings.Current; s.StartOnOverview = value; s.Save(); Raise(); } }
         string _msg = ""; public string Message { get { return _msg; } private set { Set(ref _msg, value); } }
 
         public Action ModulesChanged { get; set; }
@@ -299,6 +306,8 @@ namespace CleanPC.Pro.Ui
             RemoveExclusionCommand = new RelayCommand(() => { if (SelectedExclusion != null) { Exclusions.Remove(SelectedExclusion); SaveExclusions(); } });
             ScheduleCreateCommand = new RelayCommand(() => { var t = Schedule(true); });
             ScheduleRemoveCommand = new RelayCommand(() => { var t = Schedule(false); });
+            HealthAlertCreateCommand = new RelayCommand(() => { var t = HealthAlertScheduleToggle(true); });
+            HealthAlertRemoveCommand = new RelayCommand(() => { var t = HealthAlertScheduleToggle(false); });
             ExportCommand = new RelayCommand(() => Main.Cleanup.ExportCommand.Execute(null));
             SetThemeCommand = new RelayCommand(p => SetTheme((string)p));
             TogglePortableCommand = new RelayCommand(TogglePortable);
@@ -415,6 +424,9 @@ namespace CleanPC.Pro.Ui
             bool ex = await Task.Run(() => Scheduler.Exists());
             HasSchedule = ex;
             ScheduleText = ex ? "A weekly task exists: \"" + Scheduler.TaskName + "\" (Sundays 12:00, runs '" + AppInfo.ExeName() + " --auto --safe' with highest rights)." : "No scheduled clean is set up.";
+            bool ha = await Task.Run(() => HealthAlertScheduler.Exists());
+            HasHealthAlert = ha;
+            HealthAlertText = ha ? "Daily alert task enabled: \"" + HealthAlertScheduler.TaskName + "\" (daily 10:00, '--health-alert', zero background daemon)." : "Daily health & space alert is off (strictly opt-in).";
         }
 
         async Task Schedule(bool create)
@@ -422,6 +434,14 @@ namespace CleanPC.Pro.Ui
             if (create && !Dialogs.Confirm("Weekly safe clean", "This creates a Windows Task Scheduler task that runs\n\n    " + AppInfo.ExePath + " --auto --safe\n\nevery Sunday at 12:00 (highest privileges, no window). It only deletes the pre-ticked SAFE items. You can remove it here at any time.", "Create task", "Cancel")) return;
             string err = await Task.Run(() => create ? Scheduler.Create() : Scheduler.Remove());
             Message = err == null ? (create ? "Scheduled task created." : "Scheduled task removed.") : "Failed: " + err;
+            await RefreshScheduleAsync();
+        }
+
+        async Task HealthAlertScheduleToggle(bool create)
+        {
+            if (create && !Dialogs.Confirm("Daily Health & Space Alert", "Creates an opt-in Windows Task Scheduler task that runs\n\n    " + AppInfo.ExePath + " --health-alert\n\ndaily at 10:00 (no persistent tray icon, no background daemon). It only shows a brief Windows notification if a drive drops below your threshold or an SSD hits your health/temperature warning limit.", "Enable daily alert", "Cancel")) return;
+            string err = await Task.Run(() => create ? HealthAlertScheduler.Create("10:00") : HealthAlertScheduler.Remove());
+            Message = err == null ? (create ? "Daily health alert task created." : "Daily health alert task removed.") : "Failed: " + err;
             await RefreshScheduleAsync();
         }
     }
